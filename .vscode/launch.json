@@ -1,0 +1,55 @@
+{
+    // Run and Debug (F5) for the badge and the simulator. "current app" = the
+    // app folder of the open file.
+    //
+    // MicroPython on the v3 firmware has no debugger to attach to, so these use
+    // VS Code's built-in "node-terminal" type purely to run a command in a
+    // terminal: the toolbar's Stop works, Pause/Step do nothing. "Debug" means a
+    // crash on the badge opens a REPL with the app's module loaded as `app`.
+    // The Tasks of the same names also put tracebacks in the Problems panel.
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Simulator: current app",
+            "type": "node-terminal",
+            "request": "launch",
+            "preLaunchTask": "Simulator: server",
+            "command": "${workspaceFolder}/tools/sim select '${file}'",
+            "cwd": "${workspaceFolder}",
+            "presentation": { "group": "1-simulator", "order": 1 }
+        },
+        {
+            "name": "Simulator: badge OS (menu)",
+            "type": "node-terminal",
+            "request": "launch",
+            "preLaunchTask": "Simulator: server",
+            "command": "${workspaceFolder}/tools/sim select",
+            "cwd": "${workspaceFolder}",
+            "presentation": { "group": "1-simulator", "order": 2 }
+        },
+        {
+            "name": "Badge: run current app",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "${workspaceFolder}/tools/badge run '${relativeFile}'",
+            "cwd": "${workspaceFolder}",
+            "presentation": { "group": "2-badge", "order": 1 }
+        },
+        {
+            "name": "Badge: debug current app",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "${workspaceFolder}/tools/badge run --debug '${relativeFile}'",
+            "cwd": "${workspaceFolder}",
+            "presentation": { "group": "2-badge", "order": 2 }
+        },
+        {
+            "name": "Badge: deploy",
+            "type": "node-terminal",
+            "request": "launch",
+            "command": "${workspaceFolder}/tools/badge deploy",
+            "cwd": "${workspaceFolder}",
+            "presentation": { "group": "2-badge", "order": 3 }
+        }
+    ]
+}

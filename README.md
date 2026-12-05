@@ -17,11 +17,11 @@ In VS Code, install the recommended extensions (ty, Ruff, Python) and reload the
 
 ## Day to day
 
-Every command below is also a VS Code task (Cmd+Shift+P → Tasks: Run Task). "Current app" means the app folder of the open file. Tracebacks from the badge or the simulator appear in the Problems panel.
+Every command below is also a VS Code task (Cmd+Shift+P → Tasks: Run Task). "Current app" means the app folder of the open file. Tracebacks from the badge or the simulator appear in the Problems panel. Running the current app in the simulator or on the badge, and deploying, are also in Run and Debug (F5).
 
-| | |
-|---|---|
-| `tools/sim serve` | Run `system/` in Pimoroni's simulator (the one at [try.badgewa.re](https://try.badgewa.re)) at http://127.0.0.1:8350/current. Saving a file reloads it. |
+| Command | What it does |
+| --- | --- |
+| `tools/sim serve` | Run `system/` in Pimoroni's simulator (the one at [try.badgewa.re](https://try.badgewa.re)) at <http://127.0.0.1:8350/current>. Saving a file reloads it. |
 | `tools/sim select <file>` | Switch the simulator to that file's app, or to the menu for anything outside `system/apps/`. |
 | `tools/badge run <app>` | Run an app on the badge straight from `system/`, without copying, with its output in the terminal. |
 | `tools/badge run --debug <app>` | The same, but a crash opens a REPL with the app's module loaded as `app`. |
