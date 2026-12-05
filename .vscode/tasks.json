@@ -1,6 +1,85 @@
 {
+    // Run tasks with Cmd+Shift+P > "Tasks: Run Task", or bind them to keys.
+    // "current app" = the app folder the open file is in (anything outside
+    // system/apps/ runs the badge OS menu in the simulator).
+    //
+    // MicroPython tracebacks from the badge or the simulator show up in the
+    // Problems panel, pointing at the failing line in this repo.
     "version": "2.0.0",
     "tasks": [
+        // ── Simulator ───────────────────────────────────────────────────────
+        {
+            "label": "Simulator: server",
+            "detail": "Serve system/ in the badge simulator; reloads on save; app output and tracebacks land here",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/sim serve",
+            "isBackground": true,
+            "presentation": { "reveal": "always", "panel": "dedicated", "clear": false },
+            "problemMatcher": {
+                "owner": "badge-simulator",
+                "source": "simulator",
+                "fileLocation": ["relative", "${workspaceFolder}"],
+                "pattern": [
+                    { "regexp": "File \"/(system/[^\"]+)\", line (\\d+)", "file": 1, "line": 2 },
+                    { "regexp": "^(?:- ERROR: )?(\\w*(?:Error|Exception|Interrupt|Exit)\\b.*)$", "message": 1 }
+                ],
+                "background": {
+                    "beginsPattern": "^── ",
+                    "endsPattern": "^(── running|Serving the simulator)"
+                }
+            }
+        },
+        {
+            "label": "Simulator: run current app",
+            "detail": "Show the open file's app in the simulator (Cmd+click the link to open it in VS Code)",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/sim select '${file}'",
+            "dependsOn": "Simulator: server",
+            "presentation": { "reveal": "silent", "panel": "shared" },
+            "problemMatcher": []
+        },
+        {
+            "label": "Simulator: badge OS (menu)",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/sim select",
+            "dependsOn": "Simulator: server",
+            "presentation": { "reveal": "silent", "panel": "shared" },
+            "problemMatcher": []
+        },
+
+        // ── Badge ───────────────────────────────────────────────────────────
+        {
+            "label": "Badge: run current app",
+            "detail": "Run the open file's app on the badge straight from this folder (no copy)",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/badge run '${relativeFile}'",
+            "presentation": { "reveal": "always", "panel": "dedicated", "focus": true },
+            "problemMatcher": {
+                "owner": "badge",
+                "source": "badge",
+                "fileLocation": ["relative", "${workspaceFolder}/system"],
+                "pattern": [
+                    { "regexp": "File \"/remote/([^\"]+)\", line (\\d+)", "file": 1, "line": 2 },
+                    { "regexp": "^(?:- ERROR: )?(\\w*(?:Error|Exception|Interrupt|Exit)\\b.*)$", "message": 1 }
+                ]
+            }
+        },
+        {
+            "label": "Badge: debug current app",
+            "detail": "Like run, but a crash drops into a REPL with the app's module loaded as `app`",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/badge run --debug '${relativeFile}'",
+            "presentation": { "reveal": "always", "panel": "dedicated", "focus": true },
+            "problemMatcher": {
+                "owner": "badge",
+                "source": "badge",
+                "fileLocation": ["relative", "${workspaceFolder}/system"],
+                "pattern": [
+                    { "regexp": "File \"/remote/([^\"]+)\", line (\\d+)", "file": 1, "line": 2 },
+                    { "regexp": "^(?:- ERROR: )?(\\w*(?:Error|Exception|Interrupt|Exit)\\b.*)$", "message": 1 }
+                ]
+            }
+        },
         {
             "label": "Badge: deploy",
             "detail": "Sync repo to /system via disk mode, then reboot the badge",
@@ -10,10 +89,23 @@
             "problemMatcher": []
         },
         {
-            "label": "Badge: run current app",
-            "detail": "Run the app containing the open file straight from this folder (no copy)",
+            "label": "Badge: info",
+            "detail": "Firmware, storage, memory, battery, clock, settings and Wi-Fi state",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge run '${relativeFile}'",
+            "command": "${workspaceFolder}/tools/badge info",
+            "problemMatcher": []
+        },
+        {
+            "label": "Badge: REPL",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/badge repl",
+            "presentation": { "focus": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "Badge: reset",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/badge reset",
             "problemMatcher": []
         },
         {
@@ -29,27 +121,50 @@
             "problemMatcher": []
         },
         {
-            "label": "Badge: clean OS junk",
-            "type": "shell",
-            "command": "${workspaceFolder}/tools/badge clean",
-            "problemMatcher": []
-        },
-        {
             "label": "Badge: pull",
             "type": "shell",
             "command": "${workspaceFolder}/tools/badge pull",
             "problemMatcher": []
         },
         {
-            "label": "Badge: REPL",
+            "label": "Badge: clean OS junk",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge repl",
+            "command": "${workspaceFolder}/tools/badge clean",
             "problemMatcher": []
         },
+
+        // ── Code checks and setup ───────────────────────────────────────────
         {
-            "label": "Badge: reset",
+            "label": "Check: ruff + ty",
+            "detail": "Lint and type-check system/ (each app with its own import root)",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge reset",
+            "command": "${workspaceFolder}/tools/check",
+            "group": "test",
+            "problemMatcher": [
+                {
+                    "owner": "ty",
+                    "fileLocation": ["relative", "${workspaceFolder}"],
+                    "pattern": {
+                        "regexp": "^(.+?):(\\d+):(\\d+): (error|warning)\\[([\\w-]+)\\] (.*)$",
+                        "file": 1, "line": 2, "column": 3, "severity": 4, "code": 5, "message": 6
+                    }
+                },
+                {
+                    "owner": "ruff",
+                    "fileLocation": ["relative", "${workspaceFolder}"],
+                    "severity": "warning",
+                    "pattern": {
+                        "regexp": "^(.+?):(\\d+):(\\d+): ([A-Z]+\\d+) (.*)$",
+                        "file": 1, "line": 2, "column": 3, "code": 4, "message": 5
+                    }
+                }
+            ]
+        },
+        {
+            "label": "Setup: sync tools and stubs",
+            "detail": "uv sync, then rebuild .typeshed/ from the MicroPython stubs",
+            "type": "shell",
+            "command": "uv sync && uv run tools/stubs.py typeshed",
             "problemMatcher": []
         }
     ]
