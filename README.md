@@ -31,7 +31,7 @@ Every command below is also a VS Code task (Cmd+Shift+P → Tasks: Run Task). "C
 
 `tools/badge` with no arguments lists the rest: `pull`, `mount`, `eject`, `repl`, `reset`, `clean`.
 
-There is no step debugger: the v3 firmware can't do breakpoints. Pimoroni's debugger needs the v4 IDE preview firmware.
+There is no step debugger: the v3 firmware has no `sys.settrace`, so nothing can set breakpoints. Pimoroni's debugger needs firmware v4; see [docs/firmware-v4.md](docs/firmware-v4.md) for what moving would involve.
 
 ## Type stubs
 
