@@ -183,7 +183,10 @@ def make_handler(site: Path, state: State):
             if path == "/__select":
                 app = urllib.parse.parse_qs(url.query).get("app", [""])[0] or None
                 state.broadcast(page_url(app))
-                return self.send_bytes(state.url.encode(), "text/plain")
+                with state.lock:
+                    pages = len(state.listeners)
+                # `select` opens a page only if none is following the server.
+                return self.send_bytes(f"{state.url}\n{pages}".encode(), "text/plain")
             if path == "/current":
                 self.send_response(HTTPStatus.FOUND)
                 self.send_header("Location", state.url)
@@ -267,9 +270,14 @@ def select(target: str, port: int) -> None:
     query = urllib.parse.urlencode({"app": app or ""})
     for _ in range(40):  # the server may still be starting
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/__select?{query}", timeout=2):
-                print(f"simulator: {app or 'badge OS (menu)'} at http://127.0.0.1:{port}/current")
-                return
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/__select?{query}", timeout=2) as reply:
+                pages = reply.read().decode().partition("\n")[2]
+            url = f"http://127.0.0.1:{port}/current"
+            print(f"simulator: {app or 'badge OS (menu)'} at {url}")
+            if pages == "0":
+                # launch.json's serverReadyAction opens the URL on this line.
+                print(f"no simulator page open: opening {url}")
+            return
         except (urllib.error.URLError, ConnectionError):
             time.sleep(0.25)
     sys.exit(f"no simulator on port {port}: start it with `tools/sim serve`")

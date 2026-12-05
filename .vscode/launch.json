@@ -7,6 +7,9 @@
     // terminal: the toolbar's Stop works, Pause/Step do nothing. "Debug" means a
     // crash on the badge opens a REPL with the app's module loaded as `app`.
     // The Tasks of the same names also put tracebacks in the Problems panel.
+    //
+    // The simulator configs open the page when no simulator tab is connected
+    // (serverReadyAction), in VS Code's integrated browser.
     "version": "0.2.0",
     "configurations": [
         {
@@ -16,7 +19,13 @@
             "preLaunchTask": "Simulator: server",
             "command": "${workspaceFolder}/tools/sim select '${file}'",
             "cwd": "${workspaceFolder}",
-            "presentation": { "group": "1-simulator", "order": 1 }
+            "presentation": { "group": "1-simulator", "order": 1 },
+            "serverReadyAction": {
+                "pattern": "no simulator page open: opening (http://\\S+)",
+                "uriFormat": "%s",
+                "action": "openIntegratedBrowser",
+                "killOnServerStop": false
+            }
         },
         {
             "name": "Simulator: badge OS (menu)",
@@ -25,7 +34,13 @@
             "preLaunchTask": "Simulator: server",
             "command": "${workspaceFolder}/tools/sim select",
             "cwd": "${workspaceFolder}",
-            "presentation": { "group": "1-simulator", "order": 2 }
+            "presentation": { "group": "1-simulator", "order": 2 },
+            "serverReadyAction": {
+                "pattern": "no simulator page open: opening (http://\\S+)",
+                "uriFormat": "%s",
+                "action": "openIntegratedBrowser",
+                "killOnServerStop": false
+            }
         },
         {
             "name": "Badge: run current app",
