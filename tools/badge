@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+# Dev helper for the Pimoroni Tufty 2350 (Badgeware).
+#
+# /system on the badge is a FAT volume that MicroPython mounts READ-ONLY, so
+# serial upload tools (MicroPico, `mpremote cp`) can't write to it.  The only
+# write path is USB mass-storage mode, which this script triggers over serial.
+#
+# The repo's system/ folder mirrors /system on the badge; everything else in
+# the repo (tools, docs, CI...) stays on your machine.
+#
+#   tools/badge deploy [--delete]  sync system/ -> badge via disk mode, reboot badge
+#   tools/badge pull [--delete] [--force]
+#                                  sync badge -> system/ (refuses to overwrite
+#                                  uncommitted local changes without --force)
+#   tools/badge run <app|path>     run an app straight from system/ (no copy)
+#   tools/badge clean [--dry-run]  remove OS junk (._*, .DS_Store, .Trashes...) from
+#                                  the badge; deploy does this automatically
+#   tools/badge mount              put badge in disk mode and leave it mounted
+#   tools/badge eject              eject the disk (badge reboots itself)
+#   tools/badge repl               attach to the badge's REPL / console output
+#   tools/badge reset              hard-reset the badge
+#
+# Env: BADGE_PORT (default: auto), BADGE_VOLUME (default: /Volumes/TUFTY)
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PORT="${BADGE_PORT:-auto}"
+VOLUME="${BADGE_VOLUME:-/Volumes/TUFTY}"
+SRC_DIR="system"   # relative to ROOT; mirrors /system on the badge
+
+export PATH="$HOME/.local/bin:$PATH"
+command -v mpremote >/dev/null || { echo "mpremote not found: run 'uv tool install mpremote'" >&2; exit 1; }
+
+mp() { mpremote connect "$PORT" "$@"; }
+
+wait_for() { # wait_for <seconds> <test command...>
+  local n=$(( $1 * 4 )); shift
+  for _ in $(seq "$n"); do "$@" && return 0; sleep 0.25; done
+  return 1
+}
+
+# The mount point appears before macOS finishes mounting it, so wait until a
+# real write succeeds rather than just checking that the directory exists.
+volume_ready() {
+  mount | grep -q " on $VOLUME " && touch "$VOLUME/.badge_probe" 2>/dev/null && rm -f "$VOLUME/.badge_probe"
+}
+
+port_present() { [ "$PORT" != auto ] && [ -e "$PORT" ] || ls /dev/cu.usbmodem* >/dev/null 2>&1; }
+
+# Host/macOS junk never travels, and is never deleted by --delete either.
+RSYNC_EXCLUDES=(--exclude '.DS_Store' --exclude '._*' --exclude '__pycache__'
+  --exclude '/.fseventsd' --exclude '/.metadata_never_index' --exclude '/.Spotlight-V100'
+  --exclude '/.Trashes' --exclude '/.badge_probe')
+
+enter_disk_mode() {
+  if [ ! -d "$VOLUME" ]; then
+    echo "==> switching badge to disk mode"
+    # _msc blocks until the host ejects the volume, so run it detached.
+    ( mp exec "import _msc" >/dev/null 2>&1 & )
+  fi
+  wait_for 30 volume_ready || { echo "volume $VOLUME never became writable" >&2; exit 1; }
+  # Keep macOS from littering the badge with Spotlight/fsevents/AppleDouble files.
+  mkdir -p "$VOLUME/.fseventsd" && touch "$VOLUME/.fseventsd/no_log" "$VOLUME/.metadata_never_index"
+}
+
+# Junk that macOS/Windows/Linux leave on removable FAT drives.  macOS writes a
+# ._ AppleDouble sidecar for any file it copies to FAT (even via rsync), so
+# deploy runs this before ejecting.  .fseventsd/no_log and .metadata_never_index
+# are deliberately kept: they stop macOS writing far bigger junk.
+JUNK_NAMES=(.DS_Store '._*' .Spotlight-V100 .Trashes .TemporaryItems .DocumentRevisions-V100
+  .apdisk .VolumeIcon.icns Thumbs.db desktop.ini 'System Volume Information' '$RECYCLE.BIN' '.Trash-*')
+
+TRASHES_BLOCKED=""
+
+clean_volume() { # clean_volume [--dry-run]
+  local expr=(-false) n found
+  for n in "${JUNK_NAMES[@]}"; do expr+=(-o -name "$n"); done
+  found="$(find "$VOLUME" \( "${expr[@]}" \) -prune -print 2>/dev/null || true)"
+  if [ -z "$found" ]; then echo "==> no OS junk on the badge"; return; fi
+
+  if [ "${1:-}" = "--dry-run" ]; then
+    echo "==> would remove:"
+    sed "s#^$VOLUME/#     #" <<<"$found"
+    return
+  fi
+  echo "==> removing $(wc -l <<<"$found" | tr -d ' ') junk entries"
+  while IFS= read -r f; do
+    if ! rm -rf "$f" 2>/dev/null; then
+      if [ "${f##*/}" = .Trashes ]; then
+        TRASHES_BLOCKED=1   # reported by cmd_clean only, so deploy stays quiet
+      else
+        echo "   couldn't remove ${f#"$VOLUME"/}" >&2
+      fi
+    fi
+  done <<<"$found"
+}
+
+leave_disk_mode() {
+  # Eject before printing anything: if stdout is a closed pipe, a failing echo
+  # must not abort us and leave the badge stuck in disk mode.
+  sync
+  diskutil eject "$VOLUME" >/dev/null
+  echo "==> ejected (badge reboots itself)" || true
+  wait_for 15 port_present && echo "==> done" || true
+}
+
+cmd_deploy() {
+  local delete=""
+  [ "${1:-}" = "--delete" ] && delete="--delete"
+
+  enter_disk_mode
+  echo "==> syncing $SRC_DIR/ -> $VOLUME"
+  cd "$ROOT"
+  COPYFILE_DISABLE=1 rsync -rcv $delete "${RSYNC_EXCLUDES[@]}" "$SRC_DIR/" "$VOLUME/"
+  clean_volume
+  leave_disk_mode
+}
+
+cmd_pull() {
+  local delete="" force=""
+  for arg in "$@"; do
+    case "$arg" in
+      --delete) delete="--delete" ;;
+      --force)  force=1 ;;
+      *) echo "unknown option: $arg" >&2; exit 1 ;;
+    esac
+  done
+
+  enter_disk_mode
+  cd "$ROOT"
+  # Eject even if we bail out below, so the badge isn't left in disk mode.
+  trap leave_disk_mode EXIT
+
+  # Dry run first: refuse to clobber local files with uncommitted changes.
+  local incoming dirty clash
+  incoming="$(rsync -rcvn $delete "${RSYNC_EXCLUDES[@]}" "$VOLUME/" "$SRC_DIR/" \
+    | { grep -vE '^(Transfer starting|sent |total size|$)|/$' || true; } \
+    | sed -e 's/^deleting //' -e "s#^#$SRC_DIR/#")"
+  if [ -z "$incoming" ]; then echo "==> repo already matches the badge"; return; fi
+  dirty="$(git status --porcelain --no-renames --untracked-files=all -- "$SRC_DIR" | cut -c4-)"
+  clash="$(comm -12 <(sort <<<"$incoming") <(sort <<<"$dirty"))"
+  if [ -n "$clash" ] && [ -z "$force" ]; then
+    echo "!! these files have uncommitted local changes and differ on the badge:" >&2
+    sed 's/^/     /' <<<"$clash" >&2
+    echo "   commit/stash them first, or re-run with --force to overwrite" >&2
+    exit 1
+  fi
+
+  echo "==> syncing $VOLUME -> $SRC_DIR/"
+  rsync -rcv $delete "${RSYNC_EXCLUDES[@]}" "$VOLUME/" "$SRC_DIR/"
+  echo "==> review with: git status / git diff"
+}
+
+cmd_clean() {
+  local dry="${1:-}"
+  [ -z "$dry" ] || [ "$dry" = "--dry-run" ] || { echo "unknown option: $dry" >&2; exit 1; }
+  # Leave the badge as we found it: only eject if we were the ones who mounted it.
+  if [ ! -d "$VOLUME" ]; then trap leave_disk_mode EXIT; fi
+  enter_disk_mode
+  TRASHES_BLOCKED=""
+  clean_volume $dry
+  if [ -n "$TRASHES_BLOCKED" ]; then
+    echo "   couldn't remove .Trashes: macOS privacy protection blocks it unless the app"
+    echo "   running this script (Terminal / VS Code) has Full Disk Access. It's an empty"
+    echo "   folder Finder makes on removable drives; the badge ignores it."
+  fi
+}
+
+cmd_run() {
+  local target="${1:?usage: badge run <app name | path inside $SRC_DIR/apps/<name>/>}"
+  # Accept an app name, or any path inside system/apps/<name>/ (handy from VS Code).
+  target="${target#"$ROOT"/}"
+  target="${target#"$SRC_DIR"/}"
+  local app
+  if [[ "$target" == apps/* ]]; then app="$(cut -d/ -f2 <<<"$target")"; else app="$target"; fi
+  [ -n "$app" ] && [ -d "$ROOT/$SRC_DIR/apps/$app" ] || { echo "no such app: $SRC_DIR/apps/$app" >&2; exit 1; }
+
+  echo "==> running apps/$app from $SRC_DIR/ (Ctrl-C to stop, badge resets after)"
+  cd "$ROOT/$SRC_DIR"
+  trap 'echo; echo "==> resetting badge"; mp reset >/dev/null 2>&1 || true' EXIT
+  mp mount . exec "
+import os, sys
+os.chdir('/remote/apps/$app')
+sys.path.insert(0, '/remote/apps/$app')
+launch('/remote/apps/$app')
+"
+}
+
+case "${1:-}" in
+  deploy) shift; cmd_deploy "$@" ;;
+  pull)   shift; cmd_pull "$@" ;;
+  run)    shift; cmd_run "$@" ;;
+  clean)  shift; cmd_clean "$@" ;;
+  mount)  enter_disk_mode; echo "==> mounted at $VOLUME (run 'tools/badge eject' when done)" ;;
+  eject)  [ -d "$VOLUME" ] || { echo "$VOLUME is not mounted" >&2; exit 1; }; leave_disk_mode ;;
+  repl)   mp repl ;;
+  reset)  mp reset ;;
+  *) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac
