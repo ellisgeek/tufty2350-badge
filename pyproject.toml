@@ -1,0 +1,86 @@
+[project]
+name = "badgeware"
+version = "0.1.0"
+description = "Apps and system files for a Pimoroni Badgeware Tufty 2350 (firmware v3.1.1)"
+readme = "README.md"
+# The host Python that runs ruff, ty and tools/. Code in system/ runs on
+# MicroPython 1.29 on the badge and is type-checked against its stubs.
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    # MicroPython 1.29 (what Badgeware v3.1.1 is built on) for RP2350 + CYW43.
+    # `uv run tools/stubs.py typeshed` turns these into .typeshed/ for ty.
+    "micropython-rp2-rpi_pico2_w-stubs==1.29.0.post1",
+    # Pimoroni's C drivers: breakout_*, pcf85063a, pimoroni_i2c...
+    "pimoroni-pico-stubs==1.21.0",
+    "ruff>=0.17",
+    "ty>=1.2",
+]
+
+[tool.uv]
+package = false
+# pimoroni-pico-stubs depends on the RP2040 (Pico W) MicroPython stubs, which
+# would overwrite the RP2350 ones in the venv. Never install them.
+override-dependencies = ["micropython-rp2-rpi_pico_w-stubs; sys_platform == 'never'"]
+
+# ── ty ───────────────────────────────────────────────────────────────────────
+[tool.ty.src]
+# tools/ is CPython code; everything else in the repo is checked as MicroPython.
+include = ["system"]
+
+[tool.ty.environment]
+python-version = "3.12"
+python-platform = "all"
+# MicroPython's stdlib (time.ticks_ms, sys.print_exception, const()...).
+typeshed = ".typeshed"
+# Badgeware's injected globals and firmware modules, ahead of site-packages
+# so they win over pimoroni-pico-stubs' older picovector/pimoroni.
+extra-paths = ["typings", "typings/firmware"]
+# On the badge, an app's own folder is on sys.path while it runs, so `import ui`
+# finds the app's ui.py. Mirror that for apps with local modules. When two apps
+# share a module name (ui.py) the first root listed wins here, so
+# tools/check runs ty once per app to get those right.
+root = [
+    "system",
+    "system/apps/menu",
+    "system/apps/30_minutes_to_alpha_centauri",
+    "system/apps/clock",
+    "system/apps/demos",
+    "system/apps/extend_a_squirrel",
+    "system/apps/plucky_cluck",
+    "system/apps/sketchy_sketch",
+    "system/apps/snarky_sciuridae",
+]
+
+# ── ruff ─────────────────────────────────────────────────────────────────────
+# Rules from the firmware's own ci/ruff.toml.
+[tool.ruff]
+target-version = "py312"
+extend-exclude = ["typings", ".typeshed"]
+# Globals the firmware puts into builtins (keep in step with typings/__builtins__.pyi).
+builtins = [
+    # micropython
+    "micropython", "const", "ptr", "ptr8", "ptr16", "ptr32", "uint",
+    # picovector
+    "algorithm", "brush", "color", "font", "image", "mat3", "palette", "pixel_font",
+    "rect", "shape", "spritesheet", "tween", "vec2", "vector_font",
+    "OFF", "X2", "X4",
+    "LEFT", "CENTER", "RIGHT", "TOP", "MIDDLE", "BOTTOM", "CLIP", "ELLIPSES",
+    # badgeware
+    "screen", "display", "run", "loop", "launch", "reset", "fatal_error",
+    "badge", "LORES", "HIRES", "VSYNC", "FAST_UPDATE", "FULL_UPDATE", "MEDIUM_UPDATE", "DITHER",
+    "BUTTON_A", "BUTTON_B", "BUTTON_C", "BUTTON_UP", "BUTTON_DOWN", "BUTTON_HOME",
+    "clamp", "rnd", "frnd", "text", "add_glyph", "add_sprite",
+    "file_exists", "is_dir", "free", "rtc", "State",
+]
+
+[tool.ruff.lint]
+select = ["F", "Q", "W", "E", "B", "COM", "BLE", "C4", "ISC", "ICN", "PIE", "RSE", "RET", "SLF", "ARG"]
+ignore = [
+    "E501",    # line too long
+    "E402",    # module-level import not at top (apps set sys.path first)
+    "COM812",  # trailing commas
+    "ICN001",  # import conventions
+]

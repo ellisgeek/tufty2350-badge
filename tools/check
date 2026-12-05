@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Lint and type-check system/ the way the badge sees it.
+
+  tools/check            ruff + ty over everything
+  tools/check <app>...   only these apps (folder names under system/apps/)
+
+ty runs once per app with that app's folder as an import root, which is what
+the badge does (launch() puts it on sys.path). One run over every app can't
+do that: two apps with their own ui.py would both see the same one. The
+settings come from [tool.ty] in pyproject.toml; only `root` changes per run.
+"""
+
+import json
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def toml_value(value):
+    # ty's settings are strings, numbers, bools and lists of strings; JSON
+    # spells all of those the way TOML does.
+    return json.dumps(value)
+
+
+def ty_config(ty: dict, root: list[str]) -> str:
+    """[tool.ty] as a standalone ty.toml with absolute paths and a new root."""
+    lines = []
+    for table, settings in ty.items():
+        lines.append(f"[{table}]")
+        for key, value in settings.items():
+            if key == "root":
+                value = root
+            if key in ("root", "extra-paths", "include", "exclude"):
+                value = [str(ROOT / v) for v in value]
+            elif key == "typeshed":
+                value = str(ROOT / value)
+            lines.append(f"{key} = {toml_value(value)}")
+    return "\n".join(lines) + "\n"
+
+
+def run(*cmd: str) -> bool:
+    return subprocess.run(["uv", "run", "--quiet", *cmd], cwd=ROOT).returncode == 0
+
+
+def main() -> int:
+    if not (ROOT / ".typeshed").is_dir():
+        run("tools/stubs.py", "typeshed")
+
+    ty = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["ty"]
+    apps = sys.argv[1:] or sorted(p.name for p in (ROOT / "system" / "apps").iterdir() if p.is_dir())
+    targets = [f"system/apps/{a}" for a in sys.argv[1:]] or ["system"]
+
+    ok = run("ruff", "check", "--output-format", "concise", *targets)
+    with tempfile.TemporaryDirectory() as tmp:
+        config = Path(tmp) / "ty.toml"
+        if not sys.argv[1:]:
+            # everything outside the apps (main.py...)
+            config.write_text(ty_config(ty, ["system"]))
+            ok &= run("ty", "check", "--output-format", "concise", "--config-file", str(config),
+                      "--exclude", "system/apps/**", "system")
+        for app in apps:
+            path = f"system/apps/{app}"
+            if not (ROOT / path).is_dir():
+                print(f"no app at {path}", file=sys.stderr)
+                ok = False
+                continue
+            config.write_text(ty_config(ty, ["system", path]))
+            ok &= run("ty", "check", "--output-format", "concise", "--config-file", str(config), path)
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

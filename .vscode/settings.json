@@ -1,0 +1,31 @@
+{
+    // Type checking and completions come from ty, linting and formatting from Ruff,
+    // both run from the project venv (`uv sync`) so the versions match uv.lock.
+    "ty.importStrategy": "fromEnvironment",
+    "ruff.importStrategy": "fromEnvironment",
+
+    // Keep Pylance out of the way: it would check against CPython's stdlib, not
+    // MicroPython's, and report everything twice.
+    "python.languageServer": "None",
+    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+    "python.terminal.activateEnvironment": false,
+
+    "[python]": {
+        "editor.defaultFormatter": "charliermarsh.ruff"
+    },
+
+    // Cmd+click on the simulator's link opens it inside VS Code.
+    "workbench.externalUriOpeners": {
+        "127.0.0.1:8350": "simpleBrowser.open"
+    },
+
+    "files.exclude": {
+        "**/__pycache__": true,
+        "**/.DS_Store": true
+    },
+    // Generated stubs: searchable via "Go to Definition", not in every search.
+    "search.exclude": {
+        ".typeshed": true,
+        "typings/firmware": true
+    }
+}
