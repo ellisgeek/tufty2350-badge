@@ -43,16 +43,19 @@ for key in id_socials.keys():
 # id card variables
 id_body = shape.rounded_rectangle(0, 0, 140, 100, 7)
 id_outline = shape.rounded_rectangle(0, 0, 140, 100, 7).stroke(2)
-hue = 255
-chroma = 0
-background = color.oklch(255, chroma, hue)
+# OKLCH components are 0-255 each (not CSS units): lightness 128 = 0.5,
+# chroma 182 = 0.25 of the 0.35 range, hue 211 = 296.5 degrees.
+lightness = 128
+hue = 211
+chroma = 182
+background = color.oklch(lightness, chroma, hue)
 flip = False
 flip_start = 0
 rear_view = False
 card_pos = (10, 10)
 
-small_font = pixel_font.load("/system/assets/fonts/winds.ppf")
-large_font = pixel_font.load("/system/assets/fonts/nope.ppf")
+small_font = font.winds
+large_font = font.nope
 
 
 def draw_background():
@@ -96,12 +99,12 @@ def change_background(h=None, c=None):
     if h:
         hue += h
         hue = hue % 255
-        background = color.oklch(255, chroma, hue)
+        background = color.oklch(lightness, chroma, hue)
 
     if c:
         chroma += c
         chroma = clamp(chroma, 0, 255)
-        background = color.oklch(255, chroma, hue)
+        background = color.oklch(lightness, chroma, hue)
 
 
 def update():
