@@ -1,0 +1,56 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Badge: deploy",
+            "detail": "Sync repo to /system via disk mode, then reboot the badge",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/badge deploy",
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "Badge: run current app",
+            "detail": "Run the app containing the open file straight from this folder (no copy)",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/badge run '${relativeFile}'",
+            "problemMatcher": []
+        },
+        {
+            "label": "Badge: mount (disk mode)",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/badge mount",
+            "problemMatcher": []
+        },
+        {
+            "label": "Badge: eject",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/badge eject",
+            "problemMatcher": []
+        },
+        {
+            "label": "Badge: clean OS junk",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/badge clean",
+            "problemMatcher": []
+        },
+        {
+            "label": "Badge: pull",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/badge pull",
+            "problemMatcher": []
+        },
+        {
+            "label": "Badge: REPL",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/badge repl",
+            "problemMatcher": []
+        },
+        {
+            "label": "Badge: reset",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/badge reset",
+            "problemMatcher": []
+        }
+    ]
+}
