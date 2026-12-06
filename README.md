@@ -28,6 +28,7 @@ Every command below is also a VS Code task (Cmd+Shift+P → Tasks: Run Task). "C
 | `tools/badge deploy` | Copy `system/` onto the badge (through USB disk mode) and reboot it. |
 | `tools/badge info` | Firmware, storage, memory, battery, clock, settings and Wi-Fi state. |
 | `tools/check [app...]` | Lint with ruff, then type-check with ty. |
+| `tools/agent-sim` | A headless badge for coding agents: the simulator's MicroPython core under Node, no browser, driven by commands (screenshot, press, log). Separate from `tools/sim`. Agent instructions in `.claude/skills/agent-sim/`. |
 
 `tools/badge` with no arguments lists the rest: `pull`, `mount`, `eject`, `repl`, `reset`, `shutdown`, `clean`.
 
