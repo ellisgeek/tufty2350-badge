@@ -228,7 +228,7 @@ except _Crashed:
 
 cmd_info() {
   trap 'mp reset >/dev/null 2>&1 || true' EXIT
-  mp run "$ROOT/tools/badge_info.py"
+  mp run "$ROOT/tools/on-badge/info.py"
 }
 
 case "${1:-}" in
