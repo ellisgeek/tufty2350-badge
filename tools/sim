@@ -14,9 +14,10 @@ The app's console output (print(), tracebacks) is echoed here as well as in
 the page, so VS Code's problem matcher can turn tracebacks into problems.
 
 The simulator is fetched once into .sim/ at the commit pinned below (it tracks
-the v3.1 firmware, matching typings/). Its own Monaco editor, 3D badge and
-button keys all work as on the website; its Files panel is a separate scratch
-space stored in the browser, not this repo.
+the v3.1 firmware, matching typings/). Its page is replaced by tools/sim.html
+and its 3D badge by tools/sim-badge.js: a flat badge (screen, buttons, case
+lights) over the console. Click the buttons, or use the arrow keys, A/B/C
+and space. The console's Home button goes back to BadgeOS.
 """
 
 from __future__ import annotations
@@ -42,6 +43,8 @@ SIM_REPO = "https://github.com/pimoroni/badgeware-web-simulator"
 SIM_COMMIT = "eb3b3fbf27e6e61635aef5de11ab17e6303e8c20"
 DEFAULT_PORT = 8350
 LAUNCH_DIR = "/system/.launch/"  # virtual: a stub per app that launch()es it
+PAGE = Path(__file__).resolve().parent / "sim.html"
+BADGE = Path(__file__).resolve().parent / "sim-badge.js"  # served in place of the 3D badge
 
 # Added to the simulator's page: follow the server's lead (reload on save,
 # switch to the selected app), and echo the console output back to the server.
@@ -192,9 +195,11 @@ def make_handler(site: Path, state: State):
                 self.send_header("Location", state.url)
                 return self.end_headers()
             if path in ("/", "/index.html"):
-                html = (site / "index.html").read_text()
+                html = PAGE.read_text()
                 return self.send_bytes(html.replace("</body>", LIVE_RELOAD + "</body>").encode(),
                                        "text/html; charset=utf-8")
+            if path == "/simulator/badge3d.js":
+                return self.send_bytes(BADGE.read_bytes(), "text/javascript")
             if path == "/simulator/filesystem.json":
                 return self.send_bytes(json.dumps({"files": manifest()}).encode(), "application/json")
             if path.startswith("/simulator/filesystem" + LAUNCH_DIR):
