@@ -29,7 +29,7 @@ Every command below is also a VS Code task (Cmd+Shift+P → Tasks: Run Task). "C
 | `tools/badge info` | Firmware, storage, memory, battery, clock, settings and Wi-Fi state. |
 | `tools/check [app...]` | Lint with ruff, then type-check with ty. |
 
-`tools/badge` with no arguments lists the rest: `pull`, `mount`, `eject`, `repl`, `reset`, `clean`.
+`tools/badge` with no arguments lists the rest: `pull`, `mount`, `eject`, `repl`, `reset`, `shutdown`, `clean`.
 
 There is no step debugger: the v3 firmware has no `sys.settrace`, so nothing can set breakpoints. Pimoroni's debugger needs firmware v4; see [docs/firmware-v4.md](docs/firmware-v4.md) for what moving would involve.
 

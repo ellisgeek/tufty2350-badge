@@ -109,6 +109,13 @@
             "problemMatcher": []
         },
         {
+            "label": "Badge: shut down",
+            "detail": "Power off; A, B, C, Up or Down wakes it",
+            "type": "shell",
+            "command": "${workspaceFolder}/tools/badge shutdown",
+            "problemMatcher": []
+        },
+        {
             "label": "Badge: mount (disk mode)",
             "type": "shell",
             "command": "${workspaceFolder}/tools/badge mount",

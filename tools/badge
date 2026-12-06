@@ -24,6 +24,8 @@
 #                                  and Wi-Fi state (read-only; badge resets after)
 #   tools/badge repl               attach to the badge's REPL / console output
 #   tools/badge reset              hard-reset the badge
+#   tools/badge shutdown [--ship]  power the badge off: A, B, C, Up or Down wakes it.
+#                                  --ship: shipping mode, only the reset button wakes it
 #
 # Env: BADGE_PORT (default: auto), BADGE_VOLUME (default: /Volumes/TUFTY)
 
@@ -226,6 +228,22 @@ except _Crashed:
 " repl
 }
 
+# The same two power-offs as holding the reset button until the case lights
+# fade (with Up and Down held for shipping mode); see handle_long_press() in the
+# firmware's modules/c/powman/powman.c. The call never returns: the badge drops
+# off USB, so don't wait for its output. Plugging USB in doesn't wake it.
+cmd_shutdown() {
+  local call="powman.sleep()" wake="press A, B, C, Up or Down to wake it"
+  case "${1:-}" in
+    "") ;;
+    --ship) call="powman.shipping_mode()" wake="press the reset button to wake it" ;;
+    *) echo "usage: tools/badge shutdown [--ship]" >&2; exit 1 ;;
+  esac
+  port_present || { echo "no badge on USB: it may already be off ($wake), or unplugged" >&2; exit 1; }
+  mp exec --no-follow "import powman; $call" >/dev/null
+  echo "==> badge powered off ($wake)"
+}
+
 cmd_info() {
   trap 'mp reset >/dev/null 2>&1 || true' EXIT
   mp run "$ROOT/tools/on-badge/info.py"
@@ -241,5 +259,6 @@ case "${1:-}" in
   info)   cmd_info ;;
   repl)   mp repl ;;
   reset)  mp reset ;;
-  *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  shutdown) shift; cmd_shutdown "$@" ;;
+  *) sed -n '2,/^# Env:/p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
