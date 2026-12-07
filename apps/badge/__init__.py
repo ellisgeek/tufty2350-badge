@@ -28,6 +28,8 @@ screen.antialias = screen.X2
 #   UP + DOWN hold  photo slideshow on / off: a new photo every
 #                   SLIDESHOW_MINUTES
 #   A + C hold      next identity (Alex <-> Sam)
+#   HOME hold       back to the menu (a tap does nothing, so a bump in a
+#                   pocket or lanyard doesn't quit)
 #
 # Holds draw a bar filling along the bottom edge; letting go early cancels.
 # Identity, look, each identity's photo and the slideshow setting are all
@@ -35,7 +37,14 @@ screen.antialias = screen.X2
 
 FLIP_SPEED = 95     # ms per third of the flip animation
 NOTICE_MS = 1500    # how long a notice (e.g. "slideshow on") stays up
-BUTTONS = (BUTTON_A, BUTTON_B, BUTTON_C, BUTTON_UP, BUTTON_DOWN)
+BUTTONS = (BUTTON_A, BUTTON_B, BUTTON_C, BUTTON_UP, BUTTON_DOWN, BUTTON_HOME)
+
+# launch() makes any HOME press quit straight away, through an interrupt it
+# set up before importing us. Take it off; the HOME hold below quits instead.
+try:
+    BUTTON_HOME.irq(None)
+except Exception:  # noqa: BLE001  (the simulator's pins may not do interrupts)
+    pass
 
 selection = Selection(IDENTITIES, LOOKS, State, clock=lambda: badge.ticks)
 
@@ -82,6 +91,7 @@ controls = Controls([
     hold((BUTTON_UP, BUTTON_DOWN), toggle_slideshow),
     hold((BUTTON_A, BUTTON_C), next_identity),
     hold(BUTTON_B, lambda: selection.look.on_hold_b(), when=lambda: selection.look.uses_b_hold),
+    hold(BUTTON_HOME, reset),   # firmware reset(): waits for HOME to come up, then reboots to the menu
 ])
 
 
