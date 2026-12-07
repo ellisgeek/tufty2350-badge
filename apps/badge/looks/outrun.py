@@ -62,6 +62,7 @@ class Outrun(Look):
         self.body = shape.rounded_rectangle(0, 0, CARD_W, CARD_H, 4)
         self.card_edge = shape.rounded_rectangle(0, 0, CARD_W, CARD_H, 4).stroke(1)
         self.card_glow = shape.rounded_rectangle(-1, -1, CARD_W + 2, CARD_H + 2, 5).stroke(2)
+        self.frost = brush.blur(3)     # frosted glass: blur what's behind the card
 
     @staticmethod
     def ridge(points):
@@ -118,6 +119,8 @@ class Outrun(Look):
         transform = self.flip_transform(width)
         for card_shape in (self.body, self.card_edge, self.card_glow):
             card_shape.transform = transform
+        screen.pen = self.frost
+        screen.shape(self.body)
         screen.pen = color.rgb(10, 0, 30, 70)
         screen.shape(self.body)
         screen.pen = color.rgb(40, 240, 255, 70)
