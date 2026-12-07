@@ -1,6 +1,6 @@
 """Who the badge says you are, separate from how it looks (looks/): any
-look can show any identity. Holding A + C steps through IDENTITIES, in order;
-the first is the default on a fresh badge."""
+look can show any identity. Your identities go in identities.py (not in git;
+copy identities_example.py to start)."""
 
 from collections import OrderedDict
 
@@ -27,42 +27,3 @@ class Identity:
         """Every detail as a labelled line to show on its own, since "not
         enough" means little without "coffee"."""
         return [f"{label}: {value}" for label, value in self.details.items()] or [""]
-
-
-ALEX = Identity(
-    "alex",
-    "Alex Example",
-    OrderedDict([
-        ("Species", "Fox"),
-        ("Pronouns", "they/them"),
-    ]),
-    ("avatar.png", "avatar2.png", "avatar3.png", "avatar4.png"),
-    OrderedDict([
-        ("telegram", "@alexexample"),
-        ("photo", "https://example.com"),
-        ("bluesky", "alex.example.com"),
-        # ("github", "samsample"),
-        ("instagram", "alex.example"),
-    ]),
-    qr="https://example.com",
-)
-
-SAM = Identity(
-    "sam",
-    "Sam Sample",
-    OrderedDict([
-        ("Company", "Example Co"),
-        ("Role", "Engineer"),
-        ("Location", "Anytown"),
-        ("Pronouns", "they/them"),
-        ("Coffee", "not enough"),
-    ]),
-    ("stealth_avatar.png",),
-    OrderedDict([
-        ("github", "samsample"),
-        ("linkedin", "samsample"),
-    ]),
-    qr="https://example.com/sam",
-)
-
-IDENTITIES = (ALEX, SAM)

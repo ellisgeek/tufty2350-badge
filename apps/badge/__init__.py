@@ -8,16 +8,19 @@ sys.path.insert(0, APP_DIR)
 os.chdir(APP_DIR)
 
 from controls import Controls, hold, tap  # noqa: E402  (needs APP_DIR on sys.path first)
-from identities import IDENTITIES  # noqa: E402
+try:
+    from identities import IDENTITIES  # noqa: E402  (yours, not in git)
+except ImportError:
+    from identities_example import IDENTITIES  # noqa: E402
 from looks import LOOKS  # noqa: E402
 from selection import SLIDESHOW_MINUTES, Selection  # noqa: E402
 
 screen.antialias = screen.X2
 
 # The app shell: draws the selected look and runs the card flip. Who the
-# badge shows lives in identities.py, how it draws them in looks/ (see
-# looks/base.py), which one is showing in selection.py, and how presses
-# become actions in controls.py.
+# badge shows lives in identities.py (or identities_example.py), how it
+# draws them in looks/ (see looks/base.py), which one is showing in
+# selection.py, and how presses become actions in controls.py.
 #
 #   A / C tap       previous / next face: front (photo and name), back
 #                   (socials), then whatever else the look has (QR code,
@@ -27,7 +30,7 @@ screen.antialias = screen.X2
 #   UP / DOWN hold  previous / next look
 #   UP + DOWN hold  photo slideshow on / off: a new photo every
 #                   SLIDESHOW_MINUTES
-#   A + C hold      next identity (Alex <-> Sam)
+#   A + C hold      next identity
 #   HOME hold       back to the menu (a tap does nothing, so a bump in a
 #                   pocket or lanyard doesn't quit)
 #

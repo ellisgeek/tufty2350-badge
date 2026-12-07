@@ -1,6 +1,6 @@
 """What a look is. The app shell (badge/__init__.py) owns input, the
 flip animation and switching; a look owns how the badge is drawn. Who the
-badge says you are is separate (identities.py): any look can show any
+badge says you are is separate (identity.py): any look can show any
 identity.
 
 To add a look: subclass Look in its own module under looks/, fill in the
@@ -15,7 +15,7 @@ flip and every default face follow it.
 
 import time
 
-from identities import Identity
+from identity import Identity
 
 CX = screen.width / 2
 CY = screen.height / 2

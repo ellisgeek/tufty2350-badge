@@ -4,9 +4,10 @@ Apps and system files for a Pimoroni [Badgeware Tufty 2350](https://shop.pimoron
 
 Only our own work is in git:
 
-- **`apps/`**: our apps. `apps/badge` replaces the stock badge app. Any other folder in `apps/` without an `__init__.py` adds files to the stock app of the same name (`apps/gallery/images/`).
+- **`apps/`**: our apps. `apps/badge` replaces the stock badge app. Any other folder in `apps/` without an `__init__.py` adds files to the stock app of the same name (`apps/gallery/images/`, for example).
 - **`upstream/tufty2350`**: Pimoroni's [tufty2350](https://github.com/pimoroni/tufty2350) repo as a git submodule, checked out at the firmware's tag. Its `firmware/` folder is the stock `/system`: the launcher menu, the stock apps, `main.py`.
 - **`secrets.py`** at the top of the repo holds your Wi-Fi details. It is gitignored.
+- **Personal files** are gitignored too: who the badge says you are (`apps/badge/identities.py`), your photos and your gallery images. They're listed under `personal` in `pyproject.toml`. Without `identities.py` the badge shows the made-up people in `identities_example.py`; copy it to `identities.py` to make it yours. `tools/push-private` keeps a copy of this repo plus your personal files in a separate private repo (the `private` remote).
 
 `tools/assemble` builds `system/` from these: a copy of the stock `firmware/`, without the apps listed under `leave_out` in `pyproject.toml`, with symlinks to `apps/` and `secrets.py`. `system/` mirrors `/system` on the badge and is gitignored. The other tools run `assemble` for you, and it only rebuilds when something changed. Everything else (tools, stubs, editor config) stays on this machine.
 
@@ -36,6 +37,7 @@ Every command below is also a VS Code task (Cmd+Shift+P → Tasks: Run Task). "C
 | `tools/badge deploy` | Copy `system/` (stock files plus `apps/`) onto the badge (through USB disk mode) and reboot it. |
 | `tools/badge info` | Firmware, storage, memory, battery, clock, settings and Wi-Fi state. |
 | `tools/check [app...]` | Lint `apps/` with ruff, then type-check it with ty. |
+| `tools/push-private` | Push `main` plus your personal files to the private repo. |
 | `tools/assemble [--force]` | Rebuild `system/`. Run it yourself after `git submodule update` if nothing else does. |
 | `tools/agent-sim` | A headless badge for coding agents: the simulator's MicroPython core under Node, no browser, driven by commands (screenshot, press, log). Separate from `tools/sim`. Agent instructions in `.claude/skills/agent-sim/`. |
 

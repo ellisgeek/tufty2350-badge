@@ -38,6 +38,14 @@ leave_out = [
     "apps/snarky_sciuridae",
     "apps/gallery/images/duck.png",
 ]
+# your own files: gitignored here, pushed to the private repo by
+# tools/push-private (keep .gitignore in step)
+personal = [
+    "apps/badge/identities.py",
+    "apps/badge/avatar*.png",
+    "apps/badge/stealth_avatar.png",
+    "apps/gallery",
+]
 
 # ── pytest ───────────────────────────────────────────────────────────────────
 # Host-side tests for the parts of apps that don't touch the badge. Each

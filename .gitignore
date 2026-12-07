@@ -5,3 +5,9 @@ __pycache__/
 /system/
 # Wi-Fi details; the template is upstream/tufty2350/firmware/secrets.py
 /secrets.py
+# personal: who the badge says you are, and your photos. tools/push-private
+# keeps them in the private repo; identities_example.py stands in here.
+/apps/badge/identities.py
+/apps/badge/avatar*.png
+/apps/badge/stealth_avatar.png
+/apps/gallery/
