@@ -46,12 +46,12 @@ root = [
     "system",
     "system/apps/menu",
     "system/apps/30_minutes_to_alpha_centauri",
+    "system/apps/badge_fun",
     "system/apps/clock",
     "system/apps/demos",
     "system/apps/extend_a_squirrel",
     "system/apps/plucky_cluck",
     "system/apps/sketchy_sketch",
-    "system/apps/snarky_sciuridae",
 ]
 
 # ── ruff ─────────────────────────────────────────────────────────────────────

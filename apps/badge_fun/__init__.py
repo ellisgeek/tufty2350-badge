@@ -1,318 +1,319 @@
 import sys
 import os
 import math
-from random import choice
-from collections import OrderedDict
+from random import randrange
 
 APP_DIR = "/system/apps/badge_fun"
 
 sys.path.insert(0, APP_DIR)
 os.chdir(APP_DIR)
 
-
-CX = screen.width / 2
-CY = screen.height / 2
+from identities import IDENTITIES  # noqa: E402  (needs APP_DIR on sys.path first)
+from looks import LOOKS  # noqa: E402
+from looks.base import Look  # noqa: E402
 
 screen.antialias = screen.X2
 
-photos = [
-    "avatar.png",
-    "avatar2.png",
-    "avatar3.png",
-    "avatar4.png"
-]
+# The app shell: input, the card flip, and switching identity and look, which
+# are independent. Who the badge shows lives in identities.py; how it draws
+# them lives in looks/ (see looks/base.py).
+#
+#   A / C tap       previous / next face: front (photo and name), back
+#                   (socials), then whatever else the look has (QR code,
+#                   live readings)
+#   B hold          the look's own action (tunnel: rainbow text)
+#   UP / DOWN tap   previous / next photo, for identities with several
+#   UP / DOWN hold  previous / next look
+#   UP + DOWN hold  photo slideshow on / off: a new photo every
+#                   SLIDESHOW_MINUTES
+#   A + C hold      next identity (Alex <-> Sam)
+#
+# The holds take HOLD_MS and draw a bar filling along the bottom edge;
+# letting go early cancels. Taps act on release, and only when short, so
+# starting a hold never also turns a page or changes the photo.
+#
+# Identity, look, each identity's photo and the slideshow setting are all
+# remembered in /state/badge_fun.json.
 
-# details to be shown on the card
-id_photo = image.load(choice(photos))
-id_name = "Alex Example"
-id_role = "Fox"
+HOLD_MS = 1000      # how long a hold takes to fire
+TAP_MS = 400        # a press longer than this isn't a tap
+FLIP_SPEED = 95     # ms per third of the flip animation
+SLIDESHOW_MINUTES = 5
+NOTICE_MS = 1500    # how long a notice (e.g. "slideshow on") stays up
 
-# see the 'assets/social' folder to see what's supported
-id_socials: "OrderedDict[str, dict[str, image | str | None]]" = OrderedDict([
-    ("telegram", {"icon": None, "handle": "@alexexample"}),
-    ("photo", {"icon": None, "handle": "https://example.com"}),
-    ("bluesky", {"icon": None, "handle": "alex.example.com"}),
-    # ("github", {"icon": None, "handle": "samsample"}),
-    ("instagram", {"icon": None, "handle": "alex.example"}),
-])
-
-# load in the social icons
-for key in id_socials.keys():
-    id_socials[key]["icon"] = image.load(f"assets/socials/{key}.png")
-
-# id card variables
-# id card: dark glass with a glowing edge in the tunnel's colour
-CARD_W = 140
-CARD_H = 100
-card_body = shape.rounded_rectangle(0, 0, CARD_W, CARD_H, 7)
-card_edge = shape.rounded_rectangle(0, 0, CARD_W, CARD_H, 7).stroke(1)
-card_glow = shape.rounded_rectangle(-1.5, -1.5, CARD_W + 3, CARD_H + 3, 8.5).stroke(2)
-card_shapes = (card_glow, card_body, card_edge)
-
-TEXT_COLOR = color.rgb(235, 240, 250)
-TEXT_SHADOW = color.rgb(0, 0, 0, 170)
-
-# hold B this long to toggle the rainbow text; a shorter press flips the card
-RAINBOW_HOLD_MS = 1000
-rainbow = False
-b_down = None   # badge.ticks when B went down, None while it's up
-b_long = False  # this press has already toggled the rainbow
-# Keep the field near-black so the point cloud carries the contrast.
-lightness = 4
-hue = 211
-chroma = 182
-# the field takes a fraction of the dots' chroma: at full chroma a dark colour
-# is out of gamut and clamps to a much brighter indigo
-BACKGROUND_CHROMA = 0.35
+settings: dict = {   # mixed values, as saved in JSON
+    "identity": IDENTITIES[0].key,
+    "look": LOOKS[0].key,
+    "photos": {},          # identity key -> index into its photos
+    "slideshow": False,
+}
+State.load("badge_fun", settings)
 
 
-def make_background():
-    return color.oklch(lightness, int(chroma * BACKGROUND_CHROMA), hue)
+def index_of(options, key):
+    return next((i for i, option in enumerate(options) if option.key == key), 0)
 
 
-background = make_background()
-tunnel_palette = [background]
-flip = False
-flip_start = 0
-rear_view = False
-card_pos = (10, 10)
+identity_index = index_of(IDENTITIES, settings["identity"])
+look_index = index_of(LOOKS, settings["look"])
 
-small_font = font.winds
-large_font = font.nope
-
-# Dot tunnel: rings of dots at increasing depth, each centred on a winding
-# path. The camera rides the path, so near rings surround the screen and the
-# far end of the tube swings off to the side as the path bends away.
-TUNNEL_RINGS = 40       # rings in view at once
-TUNNEL_POINTS = 24      # dots per ring
-TUNNEL_SPACING = 0.35   # world distance between rings
-TUNNEL_SPEED = 0.0012   # world units per millisecond
-TUNNEL_FOCAL = 90       # projection scale in pixels (larger = narrower lens)
-TUNNEL_TWIST = 0.5      # radians each ring is rotated relative to the last
-TUNNEL_DEPTH = TUNNEL_RINGS * TUNNEL_SPACING
-
-ring_dirs = tuple(
-    (math.cos(index * math.pi * 2 / TUNNEL_POINTS),
-     math.sin(index * math.pi * 2 / TUNNEL_POINTS))
-    for index in range(TUNNEL_POINTS)
-)
+_looks: "dict[str, Look]" = {}
 
 
-def tunnel_path(w):
-    # centre of the tunnel at world depth w; tube radius is 1
-    return (
-        2.2 * math.sin(w * 0.23) + 1.0 * math.sin(w * 0.41 + 1.3),
-        1.6 * math.cos(w * 0.19) + 0.7 * math.sin(w * 0.37 + 2.1),
-    )
+def photo_index() -> int:
+    """The current identity's chosen photo; a random one if none is saved."""
+    identity = IDENTITIES[identity_index]
+    photos = settings["photos"]
+    if identity.key not in photos:
+        photos[identity.key] = randrange(len(identity.photos))
+    return photos[identity.key] % len(identity.photos)
 
 
-def refresh_background_palette():
-    tunnel_palette[:] = [
-        color.oklch(
-            75 + int((index / 15) * 160),
-            int(chroma * (0.5 + (index / 15) * 0.25)),
-            (218 - int((index / 15) * 85) + hue - 211) % 255,
-        )
-        for index in range(16)
-    ]
+def current_look() -> Look:
+    """The selected look, created on first use and kept, and switched to the
+    selected identity and photo if it isn't showing them."""
+    cls = LOOKS[look_index]
+    if cls.key not in _looks:
+        _looks[cls.key] = cls()
+    look = _looks[cls.key]
+    identity = IDENTITIES[identity_index]
+    photo = photo_index()
+    if getattr(look, "identity", None) is not identity or look.photo_index != photo:
+        look.set_identity(identity, photo)
+    return look
 
 
-refresh_background_palette()
+look = current_look()
+look.enter()
+
+face = 0                # index into look.faces
+flip_start = None       # badge.ticks when the current flip began, None if not flipping
+b_down = None           # badge.ticks when B went down, None while it's up
+b_held = False          # this B press has already fired on_hold_b
+photo_since = badge.ticks   # when the photo last changed, for the slideshow
+notice = None           # (text, badge.ticks shown) for a brief message
 
 
-def draw_background():
-    put = screen.put
-    palette = tunnel_palette
-    top = len(palette) - 1
-    travel = badge.ticks * TUNNEL_SPEED
-    cam_x, cam_y = tunnel_path(travel)
-    first = int(travel / TUNNEL_SPACING) + 1
-
-    # far to near, so the brighter, denser far rings sit underneath
-    for ring in range(first + TUNNEL_RINGS - 1, first - 1, -1):
-        w = ring * TUNNEL_SPACING
-        z = w - travel
-        if z < 0.3:
-            continue
-        depth = z / TUNNEL_DEPTH
-
-        # dim up close, bright in the distance, fading in at the far end
-        level = min(1.0, 0.2 + depth * 1.4) * min(1.0, (1 - depth) / 0.12)
-        if level <= 0:
-            continue
-        screen.pen = palette[int(level * top)]
-
-        scale = TUNNEL_FOCAL / z
-        path_x, path_y = tunnel_path(w)
-        center_x = CX + (path_x - cam_x) * scale
-        center_y = CY + (path_y - cam_y) * scale
-
-        # rotate each ring a little so the dots line up into spirals
-        twist = ring * TUNNEL_TWIST
-        rc = math.cos(twist) * scale
-        rs = math.sin(twist) * scale
-
-        # skip rings that are entirely off screen
-        if (center_x + scale < 0 or center_x - scale > screen.width or
-                center_y + scale < 0 or center_y - scale > screen.height):
-            continue
-
-        for c, s in ring_dirs:
-            put(center_x + c * rc - s * rs, center_y + s * rc + c * rs)
+def flip(step=1, to=None):
+    """Start the flip animation, landing `step` faces on (or on face `to`)."""
+    global flip_start, face
+    flip_start = badge.ticks
+    face = (face + step) % len(look.faces) if to is None else to
 
 
-def rainbow_hue(offset=0):
-    return int(badge.ticks / 8 + offset) % 256
+def save():
+    settings["identity"] = IDENTITIES[identity_index].key
+    settings["look"] = look.key
+    State.save("badge_fun", settings)
 
 
-def shadow_text(text, x, y):
-    if not rainbow:
-        screen.pen = TEXT_SHADOW
-        screen.text(text, x + 1, y + 1)
-        screen.pen = TEXT_COLOR
-        screen.text(text, x, y)
+def switched():
+    """After the identity or look changes: save, and flip to the new front."""
+    global look, b_down, photo_since
+    look = current_look()
+    look.enter()
+    save()
+    b_down = None
+    photo_since = badge.ticks
+    flip(to=0)
+
+
+def step_photo(step):
+    """Show the identity's next (or previous) photo, on the front."""
+    global look, photo_since
+    identity = IDENTITIES[identity_index]
+    if len(identity.photos) < 2:
         return
-
-    # one character at a time: each bobs on a sine wave and takes its own hue
-    phase = badge.ticks / 160
-    for index, char in enumerate(text):
-        if char == " ":
-            continue
-        char_x = round(x + screen.measure_text(text[:index])[0])
-        char_y = round(y + math.sin(phase - index * 0.55) * 2)
-        screen.pen = TEXT_SHADOW
-        screen.text(char, char_x + 1, char_y + 1)
-        screen.pen = color.oklch(205, 150, rainbow_hue(index * 14))
-        screen.text(char, char_x, char_y)
+    settings["photos"][identity.key] = (photo_index() + step) % len(identity.photos)
+    look = current_look()
+    save()
+    photo_since = badge.ticks
+    if face != 0:
+        flip(to=0)
 
 
-def center_text(text, y):
-    w, _ = screen.measure_text(text)
-    shadow_text(text, (screen.width / 2) - (w / 2), y)
+def toggle_slideshow():
+    global photo_since, notice
+    settings["slideshow"] = not settings["slideshow"]
+    save()
+    photo_since = badge.ticks
+    state = f"every {SLIDESHOW_MINUTES} min" if settings["slideshow"] else "off"
+    notice = (f"slideshow {state}", badge.ticks)
 
 
-def draw_card(x, y, width):
-    transform = mat3().translate(x, y).scale(width, 1).translate(-CARD_W / 2, 0)
-    for card_shape in card_shapes:
-        card_shape.transform = transform
+def slideshow():
+    if settings["slideshow"] and badge.ticks - photo_since >= SLIDESHOW_MINUTES * 60_000:
+        step_photo(1)
 
-    edge_hue = rainbow_hue() if rainbow else hue
-    screen.pen = color.oklch(170, int(chroma * 0.7), edge_hue, 70)
-    screen.shape(card_glow)
-    screen.pen = color.oklch(12, int(chroma * 0.15), hue, 190)
-    screen.shape(card_body)
-    screen.pen = color.oklch(215, int(chroma * 0.5), edge_hue)
-    screen.shape(card_edge)
+
+def next_identity():
+    global identity_index
+    identity_index = (identity_index + 1) % len(IDENTITIES)
+    switched()
+
+
+def step_look(step):
+    global look_index
+    look_index = (look_index + step) % len(LOOKS)
+    switched()
+
+
+class Hold:
+    """Buttons held together for HOLD_MS fire an action, once per hold."""
+
+    def __init__(self, buttons, action):
+        self.buttons = buttons
+        self.action = action
+        self.down = None    # badge.ticks when they were all down
+        self.done = False   # this hold has already fired
+
+    @property
+    def active(self) -> bool:
+        return self.down is not None
+
+    def update(self, blocked=False) -> float:
+        """How far through the hold this is, 0-1 (0 when not holding, or
+        once it has fired)."""
+        if blocked or not all(badge.held(button) for button in self.buttons):
+            self.down = None
+            self.done = False
+            return 0
+        if self.down is None:
+            self.down = badge.ticks
+        if self.done:
+            return 0
+        progress = (badge.ticks - self.down) / HOLD_MS
+        if progress >= 1:
+            self.done = True
+            self.action()
+            return 0
+        return progress
+
+
+class Tap:
+    """A short press, acted on when the button comes back up."""
+
+    def __init__(self, button, action):
+        self.button = button
+        self.action = action
+        self.down = None
+        self.spoiled = False   # part of a combo this time
+
+    def update(self, spoil=False):
+        if badge.pressed(self.button):
+            self.down = badge.ticks
+            self.spoiled = False
+        if spoil:
+            self.spoiled = True
+        if badge.released(self.button):
+            if (self.down is not None and not self.spoiled
+                    and badge.ticks - self.down <= TAP_MS):
+                self.action()
+            self.down = None
+
+
+identity_hold = Hold((BUTTON_A, BUTTON_C), next_identity)
+slideshow_hold = Hold((BUTTON_UP, BUTTON_DOWN), toggle_slideshow)
+previous_look = Hold((BUTTON_UP,), lambda: step_look(-1))
+next_look = Hold((BUTTON_DOWN,), lambda: step_look(1))
+previous_face = Tap(BUTTON_A, lambda: flip(-1))
+next_face = Tap(BUTTON_C, flip)
+previous_photo = Tap(BUTTON_UP, lambda: step_photo(-1))
+next_photo = Tap(BUTTON_DOWN, lambda: step_photo(1))
+
+
+def handle_b():
+    """B does nothing on its own; held, it's the look's own action."""
+    global b_down, b_held
+    if not look.uses_b_hold:
+        return
+    if badge.pressed(BUTTON_B):
+        b_down = badge.ticks
+        b_held = False
+    if (b_down is not None and not b_held and badge.held(BUTTON_B)
+            and badge.ticks - b_down >= HOLD_MS):
+        b_held = True
+        look.on_hold_b()
+    if badge.released(BUTTON_B):
+        b_down = None
+
+
+def handle_input() -> float:
+    """Every control, once a frame. Returns the progress of whichever hold is
+    under way, for the bar."""
+    progress = identity_hold.update()
+    previous_face.update(spoil=identity_hold.active)
+    next_face.update(spoil=identity_hold.active)
+    # UP and DOWN together are the slideshow switch, not either look hold
+    progress = max(progress, slideshow_hold.update())
+    both = slideshow_hold.active
+    progress = max(progress, previous_look.update(blocked=both), next_look.update(blocked=both))
+    previous_photo.update(spoil=both)
+    next_photo.update(spoil=both)
+    handle_b()
+    return progress
+
+
+def draw_notice():
+    """A brief message in a box at the bottom of the screen."""
+    global notice
+    if notice is None:
+        return
+    text, shown = notice
+    if badge.ticks - shown > NOTICE_MS:
+        notice = None
+        return
+    screen.font = font.winds
+    w, h = screen.measure_text(text)
+    x = (screen.width - w) / 2
+    y = screen.height - h - 8
+    screen.pen = color.rgb(0, 0, 0, 200)
+    screen.rectangle(x - 4, y - 2, w + 8, h + 4)
+    screen.pen = color.rgb(255, 255, 255)
+    screen.text(text, x, y)
+
+
+def draw_progress(progress: float):
+    """A bar along the bottom edge while a hold is under way."""
+    if progress <= 0.1:   # not yet: a brief press shouldn't flash it
+        return
+    w = screen.width * progress
+    screen.pen = color.rgb(0, 0, 0, 160)
+    screen.rectangle(0, screen.height - 4, screen.width, 4)
+    screen.pen = color.rgb(255, 255, 255)
+    screen.rectangle(0, screen.height - 3, w, 2)
+
+
+def card_width() -> float:
+    """1 normally; swings through -1 and back while flipping."""
+    global flip_start
+    if flip_start is None:
+        return 1
+    frame = badge.ticks - flip_start
+    if frame > FLIP_SPEED * 3:
+        flip_start = None
+        return 1
+    width = round(math.cos(frame / FLIP_SPEED) * 3) / 3
+    # never zero, or the card disappears
+    return max(0.1, width) if width > 0 else min(-0.1, width)
 
 
 def init():
     pass
 
 
-def change_background(h=None, c=None):
-    # a little helper to change the background color
-    global background, hue, chroma
-
-    if h:
-        hue += h
-        hue = hue % 255
-        background = make_background()
-
-    if c:
-        chroma += c
-        chroma = clamp(chroma, 0, 255)
-        background = make_background()
-
-    if h or c:
-        refresh_background_palette()
-
-
 def update():
-    global flip, flip_start, rear_view, background, rainbow, b_down, b_long
+    progress = handle_input()
+    slideshow()
 
-    # unpack the x and y for the card
-    x, y = card_pos
-
-    width = 1
-
-    # clear the screen
-    screen.pen = background
-    screen.clear()
-    draw_background()
-
-    if badge.pressed(BUTTON_B):
-        b_down = badge.ticks
-        b_long = False
-
-    if (b_down is not None and not b_long and badge.held(BUTTON_B)
-            and badge.ticks - b_down >= RAINBOW_HOLD_MS):
-        rainbow = not rainbow
-        b_long = True
-
-    if badge.released(BUTTON_B):
-        if b_down is not None and not b_long:
-            flip = True
-            flip_start = badge.ticks
-            rear_view = not rear_view
-        b_down = None
-
-    if badge.held(BUTTON_UP):
-        change_background(h=-5)
-
-    if badge.held(BUTTON_DOWN):
-        change_background(h=5)
-
-    if badge.held(BUTTON_C):
-        change_background(c=5)
-
-    if badge.held(BUTTON_A):
-        change_background(c=-5)
-
-    if flip:
-        # create a spin animation that runs over 100ms
-        speed = 95
-        frame = badge.ticks - flip_start
-
-        # calculate the width of the tile during this part of the animation
-        width = round(math.cos(frame / speed) * 3) / 3
-
-        # ensure the width never reduces to zero or the icon disappears
-        width = max(0.1, width) if width > 0 else min(-0.1, width)
-
-        # once the animation has completed unset the spin flag
-        if frame > (speed * 3):
-            flip = False
-
-    # draw the card
-    draw_card(CX, y, width)
-
-    photo_y = y + 15 + id_photo.height
-    socials_y = 22
-
-    if not flip:
-        # Draw the card information
-        if not rear_view:
-            screen.font = large_font
-            screen.blit(id_photo, vec2(CX - id_photo.width / 2, y + 10))
-            center_text(id_name, photo_y)
-            screen.font = small_font
-            center_text(id_role, photo_y + 12)
-        else:
-            for account in id_socials.items():
-                screen.font = large_font
-                y_offset = 1
-                screen.pen = color.rgb(100, 100, 100)
-                screen.shape(shape.rounded_rectangle(20, socials_y, 17, 17, 3))
-                icon = account[1]["icon"]
-                if isinstance(icon, image):
-                    screen.blit(icon, vec2(20, socials_y))
-                handle = account[1]["handle"]
-                if isinstance(handle, str) and 15 <= len(handle):
-                    screen.font = small_font
-                    y_offset = 2
-                if isinstance(handle, str):
-                    shadow_text(handle, 40, socials_y + y_offset)
-                socials_y += 21
+    look.draw_background()
+    look.draw_card(card_width())
+    if flip_start is None:
+        faces = look.faces
+        getattr(look, "draw_" + faces[face % len(faces)])()
+    look.draw_overlay()
+    draw_notice()
+    draw_progress(progress)
 
 
 def on_exit():

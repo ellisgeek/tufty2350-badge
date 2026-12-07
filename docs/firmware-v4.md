@@ -32,7 +32,7 @@ Sources: [tufty2350 v3.1.1...v4.0.0-ide.4](https://github.com/pimoroni/tufty2350
 
 | Area | Work |
 | --- | --- |
-| `system/apps/badge_fun`, `badge_boring_human` | Delete the `APP_DIR` / `sys.path.insert` / `os.chdir` bootstrap. Nothing else. |
+| `system/apps/badge_fun` | Delete the `APP_DIR` / `sys.path.insert` / `os.chdir` bootstrap. Nothing else. |
 | `system/` | Becomes the badge root: `apps/`, `assets/`, `secrets.py`. Remove `main.py`. Resync the stock apps from the v4 tag. Consider renaming the folder. |
 | `tools/badge deploy` | Copy with `mpremote cp -r` to `/` instead of USB disk mode. Remove `mount` and `eject`. |
 | `tools/badge run` | The mounted paths are `/remote/apps/...` instead of `/remote/system/...`. Update the problem matcher in `.vscode/tasks.json` to match. |
