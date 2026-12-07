@@ -3,7 +3,7 @@ a dark glass card. Hold B for rainbow sine text."""
 
 import math
 
-from looks.base import CARD_H, CARD_W, CX, CY, Look, card_transform
+from looks.base import CARD_H, CARD_W, CX, CY, Look
 
 # Dot tunnel: rings of dots at increasing depth, each centred on a winding
 # path. The camera rides the path, so near rings surround the screen and the
@@ -119,7 +119,7 @@ class Tunnel(Look):
                 put(center_x + c * rc - s * rs, center_y + s * rc + c * rs)
 
     def draw_card(self, width):
-        transform = card_transform(width)
+        transform = self.flip_transform(width)
         for card_shape in (self.glow, self.body, self.edge):
             card_shape.transform = transform
 

@@ -2,7 +2,7 @@
 ANSI-shaded header, an ANSI-dithered photo, and fields that type themselves
 out behind a blinking block cursor."""
 
-from looks.base import CX, Look, card_transform, draw_scaled, ease, filtered, ink_rows, readings
+from looks.base import CX, Look, draw_scaled, ease, filtered, ink_rows, readings
 
 W = screen.width
 H = screen.height
@@ -46,10 +46,9 @@ EGA = [color.rgb(r, g, b) for r in EGA_LEVELS for g in EGA_LEVELS for b in EGA_L
 
 class Nfo(Look):
     key = "nfo"
-    card_y = CARD_Y
-    card_h = CARD_H
-    # light-grey paper, black ink: reads as part of the text screen and scans
-    qr_light = GREY
+    card = rect(LEFT, CARD_Y, CARD_W, CARD_H)
+    # bright white and black, both DOS colours, for the most contrast to scan
+    qr_light = WHITE
     qr_dark = BLACK
 
     @property
@@ -91,7 +90,7 @@ class Nfo(Look):
         screen.clear()
 
     def draw_card(self, width):
-        transform = card_transform(width, CARD_Y, CARD_W)
+        transform = self.flip_transform(width)
         self.outer.transform = transform
         self.inner.transform = transform
         screen.pen = self.frame_brush

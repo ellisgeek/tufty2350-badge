@@ -3,7 +3,7 @@ rushing towards you, and chrome lettering over the top."""
 
 import math
 
-from looks.base import CARD_H, CARD_W, CARD_Y, CX, Look, card_transform
+from looks.base import CARD_H, CARD_W, CARD_Y, CX, Look
 
 W = screen.width
 H = screen.height
@@ -59,7 +59,7 @@ class Outrun(Look):
             (0.70, color.rgb(200, 60, 170)),
             (1.00, color.rgb(255, 210, 140)),
         ])
-        self.card = shape.rounded_rectangle(0, 0, CARD_W, CARD_H, 4)
+        self.body = shape.rounded_rectangle(0, 0, CARD_W, CARD_H, 4)
         self.card_edge = shape.rounded_rectangle(0, 0, CARD_W, CARD_H, 4).stroke(1)
         self.card_glow = shape.rounded_rectangle(-1, -1, CARD_W + 2, CARD_H + 2, 5).stroke(2)
 
@@ -115,11 +115,11 @@ class Outrun(Look):
         screen.hspan(0, HORIZON, W)
 
     def draw_card(self, width):
-        transform = card_transform(width)
-        for card_shape in (self.card, self.card_edge, self.card_glow):
+        transform = self.flip_transform(width)
+        for card_shape in (self.body, self.card_edge, self.card_glow):
             card_shape.transform = transform
         screen.pen = color.rgb(10, 0, 30, 70)
-        screen.shape(self.card)
+        screen.shape(self.body)
         screen.pen = color.rgb(40, 240, 255, 70)
         screen.shape(self.card_glow)
         screen.pen = NEON_CYAN

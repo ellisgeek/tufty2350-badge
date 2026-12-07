@@ -1,4 +1,4 @@
-"""What a look is. The app shell (badge_fun/__init__.py) owns input, the
+"""What a look is. The app shell (badge/__init__.py) owns input, the
 flip animation and switching; a look owns how the badge is drawn. Who the
 badge says you are is separate (identities.py): any look can show any
 identity.
@@ -8,8 +8,9 @@ three drawing hooks, and add the class to LOOKS in looks/__init__.py.
 Anything derived from the identity (a filtered photo, scroller text) goes
 in prepare(), which runs again whenever the identity changes. Override
 draw_front / draw_back only if the layout itself should change; the
-defaults lay out the photo, name, subtitle and socials on a CARD_W x CARD_H
-card at CARD_Y.
+defaults lay out the photo, name, subtitle and socials inside the look's
+card (a rect). A look with its own card size or place sets card, and the
+flip and every default face follow it.
 """
 
 import time
@@ -35,12 +36,6 @@ def social_icon(key: str) -> image:
     if key not in _icons:
         _icons[key] = image.load(f"assets/socials/{key}.png")
     return _icons[key]
-
-
-def card_transform(width: float, y: float = CARD_Y, w: float = CARD_W) -> mat3:
-    """Places a card shape built at (0, 0): centred, top at y, scaled
-    horizontally by the flip's width."""
-    return mat3().translate(CX, y).scale(width, 1).translate(-w / 2, 0)
 
 
 def filtered(photo: image, *filters, background: "color | None" = None) -> image:
@@ -168,10 +163,9 @@ class Look:
     # True if the look does something on a long B press (on_hold_b).
     uses_b_hold = False
 
-    # The card the default faces are laid out on; looks with a differently
-    # placed card set these to match.
-    card_y = CARD_Y
-    card_h = CARD_H
+    # Where the card sits. The flip turns it about its centre, and the
+    # default faces lay out inside it; a look with its own card sets this.
+    card = rect(CX - CARD_W / 2, CARD_Y, CARD_W, CARD_H)
 
     # QR colours (see qr_code).
     qr_light = color.rgb(255, 255, 255)
@@ -226,7 +220,7 @@ class Look:
 
     def draw_card(self, width: float) -> None:
         """The card body. width runs 1 to -1 and back during a flip; scale
-        horizontally by it (card_transform does)."""
+        horizontally by it (flip_transform does)."""
         raise NotImplementedError
 
     def text(self, text: str, x: float, y: float) -> None:
@@ -249,14 +243,21 @@ class Look:
 
     # -- layout ----------------------------------------------------------------
 
+    def flip_transform(self, width: float) -> mat3:
+        """Places a card-sized shape built at (0, 0) on the card, scaled
+        horizontally about its centre by the flip's width."""
+        card = self.card
+        return mat3().translate(card.x + card.w / 2, card.y).scale(width, 1).translate(-card.w / 2, 0)
+
     def center_text(self, text: str, y: float) -> None:
         w, _ = screen.measure_text(text)
         self.text(text, CX - w / 2, y)
 
     def draw_front(self) -> None:
         screen.font = large_font
-        screen.blit(self.photo, vec2(CX - self.photo.width / 2, CARD_Y + 10))
-        photo_y = CARD_Y + 15 + self.photo.height
+        top = self.card.y
+        screen.blit(self.photo, vec2(CX - self.photo.width / 2, top + 10))
+        photo_y = top + 15 + self.photo.height
         self.center_text(self.identity.name, photo_y)
         screen.font = small_font
         self.draw_subtitle(photo_y + 12)
@@ -298,10 +299,10 @@ class Look:
         caption = link.split("://", 1)[-1]
         screen.font = small_font
         caption_h = screen.measure_text(caption)[1]
-        room = self.card_h - caption_h - 12
+        room = self.card.h - caption_h - 12
         scale = max(1, int(room // self.qr.height))
         size = self.qr.width * scale
-        top = self.card_y + 4 + (room - size) / 2
+        top = self.card.y + 4 + (room - size) / 2
         draw_scaled(self.qr, CX - size / 2, top, scale)
         self.center_text(caption, top + size + 3)
 
@@ -310,26 +311,28 @@ class Look:
         rows = readings()
         screen.font = small_font
         # values line up one gap after the widest label
-        value_x = 20 + max(screen.measure_text(label.upper())[0] for label, _ in rows) + 6
-        y = self.card_y + 12
+        x = self.card.x + 10
+        value_x = x + max(screen.measure_text(label.upper())[0] for label, _ in rows) + 6
+        y = self.card.y + 12
         for label, value in rows:
             screen.font = small_font
-            self.text(label.upper(), 20, y + 2)
+            self.text(label.upper(), x, y + 2)
             screen.font = large_font
             self.text(value, value_x, y)
             y += 16
 
     def draw_back(self) -> None:
-        y = 22
+        x = self.card.x + 10
+        y = self.card.y + 12
         for key, handle in self.identity.socials.items():
             screen.pen = color.rgb(100, 100, 100)
-            screen.shape(shape.rounded_rectangle(20, y, 17, 17, 3))
-            screen.blit(social_icon(key), vec2(20, y))
+            screen.shape(shape.rounded_rectangle(x, y, 17, 17, 3))
+            screen.blit(social_icon(key), vec2(x, y))
             # long handles drop to the small font to fit the card
             if len(handle) >= 15:
                 screen.font = small_font
-                self.text(handle, 40, y + 2)
+                self.text(handle, x + 20, y + 2)
             else:
                 screen.font = large_font
-                self.text(handle, 40, y + 1)
+                self.text(handle, x + 20, y + 1)
             y += 21

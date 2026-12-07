@@ -15,6 +15,7 @@ dev = [
     "micropython-rp2-rpi_pico2_w-stubs==1.29.0.post1",
     # Pimoroni's C drivers: breakout_*, pcf85063a, pimoroni_i2c...
     "pimoroni-pico-stubs==1.21.0",
+    "pytest>=9.2.0",
     "ruff>=0.17",
     "ty>=1.2",
 ]
@@ -24,6 +25,14 @@ package = false
 # pimoroni-pico-stubs depends on the RP2040 (Pico W) MicroPython stubs, which
 # would overwrite the RP2350 ones in the venv. Never install them.
 override-dependencies = ["micropython-rp2-rpi_pico_w-stubs; sys_platform == 'never'"]
+
+# ── pytest ───────────────────────────────────────────────────────────────────
+# Host-side tests for the parts of apps that don't touch the badge. Each
+# tests/<app>/conftest.py puts that app's folder on sys.path, as the badge
+# does; importlib mode lets two apps have test files of the same name.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib"]
 
 # ── ty ───────────────────────────────────────────────────────────────────────
 [tool.ty.src]
@@ -46,7 +55,7 @@ root = [
     "system",
     "system/apps/menu",
     "system/apps/30_minutes_to_alpha_centauri",
-    "system/apps/badge_fun",
+    "system/apps/badge",
     "system/apps/clock",
     "system/apps/demos",
     "system/apps/extend_a_squirrel",

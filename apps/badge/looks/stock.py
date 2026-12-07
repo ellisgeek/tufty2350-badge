@@ -2,7 +2,7 @@
 
 import math
 
-from looks.base import CARD_H, CARD_W, CX, CY, Look, card_transform
+from looks.base import CARD_H, CARD_W, CX, CY, Look
 
 TEXT_COLOR = color.rgb(0, 0, 0)
 TEXT_SHADOW = color.rgb(20, 40, 60, 100)
@@ -36,7 +36,7 @@ class Stock(Look):
                 screen.rectangle(x, y, 10, 10)
 
     def draw_card(self, width):
-        transform = card_transform(width)
+        transform = self.flip_transform(width)
         for card_shape in (self.shadow, self.body, self.outline):
             card_shape.transform = transform
 

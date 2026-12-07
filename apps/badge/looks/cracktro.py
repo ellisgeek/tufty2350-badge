@@ -5,7 +5,7 @@ along the bottom."""
 import math
 from random import randint
 
-from looks.base import (CX, CY, Look, card_transform, ease, filtered, image_ink_rows, ink_rows,
+from looks.base import (CX, CY, Look, ease, filtered, image_ink_rows, ink_rows,
                         small_font, social_icon)
 
 W = screen.width
@@ -67,8 +67,7 @@ def scroll_message(identity):
 class Cracktro(Look):
     key = "cracktro"
     detail_transition_ms = 700
-    card_y = CARD_Y
-    card_h = CARD_H
+    card = rect(CX - CARD_W / 2, CARD_Y, CARD_W, CARD_H)
 
     def __init__(self):
         self.hue = 0
@@ -91,7 +90,7 @@ class Cracktro(Look):
             (1.00, color.rgb(255, 200, 60)),
         ])
 
-        self.card = shape.rectangle(0, 0, CARD_W, CARD_H)
+        self.body = shape.rectangle(0, 0, CARD_W, CARD_H)
         self.card_edge = shape.rectangle(0, 0, CARD_W, CARD_H).stroke(1)
 
         self.message = ""
@@ -169,11 +168,11 @@ class Cracktro(Look):
                 screen.hspan(0, centre + dy, W)
 
     def draw_card(self, width):
-        transform = card_transform(width, CARD_Y, CARD_W)
-        self.card.transform = transform
+        transform = self.flip_transform(width)
+        self.body.transform = transform
         self.card_edge.transform = transform
         screen.pen = color.rgb(0, 0, 20, 150)   # let the bars show through
-        screen.shape(self.card)
+        screen.shape(self.body)
         screen.pen = color.rgb(200, 200, 255)
         screen.shape(self.card_edge)
 
