@@ -32,15 +32,15 @@ Sources: [tufty2350 v3.1.1...v4.0.0-ide.4](https://github.com/pimoroni/tufty2350
 
 | Area | Work |
 | --- | --- |
-| `system/apps/badge` | Delete the `APP_DIR` / `sys.path.insert` / `os.chdir` bootstrap. Nothing else. |
-| `system/` | Becomes the badge root: `apps/`, `assets/`, `secrets.py`. Remove `main.py`. Resync the stock apps from the v4 tag. Consider renaming the folder. |
+| `apps/badge` | Delete the `APP_DIR` / `sys.path.insert` / `os.chdir` bootstrap. Nothing else. |
+| `upstream/tufty2350`, `tools/assemble` | Move the submodule to the v4 tag. The badge root becomes `apps/`, `assets/`, `secrets.py` with no `main.py`, so check what `firmware/` holds there and point `assemble` at it. Consider renaming `system/`. |
 | `tools/badge deploy` | Copy with `mpremote cp -r` to `/` instead of USB disk mode. Remove `mount` and `eject`. |
 | `tools/badge run` | The mounted paths are `/remote/apps/...` instead of `/remote/system/...`. Update the problem matcher in `.vscode/tasks.json` to match. |
 | `tools/badge clean` | Check what it removes. `/` now holds everything. |
 | `tools/on-badge/info.py` | Storage section: one 12 MB LittleFS. Drop the "root extras" shadowing warning, which assumes a separate `/system`. Show `ide_mode`. |
 | `tools/stubs.py` | Bump `TUFTY_TAG`. Read the PicoVector ref from `ci/micropython.sh`, which is now a branch. Teach the generator `Position` and the `pico3d` package. Drop `_msc` from the frozen list and add `ide`, `ide_display` and the badgeware-debug runtime if apps should see them. |
 | Hand-written stubs | Add `ide_mode` to `typings/__builtins__.pyi`. Add `FORMAT`, `set_async` and `deferred_clear` to `typings/st7789.pyi`. Change `disk_free`'s default in `typings/badgeware/__init__.pyi`. Update the `secrets.pyi` docstring. |
-| `pyproject.toml` | Match the MicroPython stubs pin to v4's MicroPython version. Update the ty `root` paths if `system/` is renamed. |
+| `pyproject.toml` | Match the MicroPython stubs pin to v4's MicroPython version. Update `leave_out` if the stock apps change. |
 | `tools/sim` | **Biggest unknown.** The pinned web simulator is for v3.1. v4 releases ship a `-simulator.zip` built by badgeware-debug's `tools/bundle.py`. Find out whether it can replace `.sim/web-simulator` and how it lays out files. |
 | README, `.vscode/` | Update paths, the commands table and the debugging note. |
 

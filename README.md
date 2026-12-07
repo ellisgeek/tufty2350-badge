@@ -2,15 +2,23 @@
 
 Apps and system files for a Pimoroni [Badgeware Tufty 2350](https://shop.pimoroni.com/products/tufty-2350), running firmware **v3.1.1** (MicroPython 1.29).
 
-`system/` mirrors `/system` on the badge: the launcher menu, the apps and their assets, `main.py` and `secrets.py`. Everything else (tools, stubs, editor config) stays on this machine.
+Only our own work is in git:
+
+- **`apps/`**: our apps. `apps/badge` replaces the stock badge app. Any other folder in `apps/` without an `__init__.py` adds files to the stock app of the same name (`apps/gallery/images/`).
+- **`upstream/tufty2350`**: Pimoroni's [tufty2350](https://github.com/pimoroni/tufty2350) repo as a git submodule, checked out at the firmware's tag. Its `firmware/` folder is the stock `/system`: the launcher menu, the stock apps, `main.py`.
+- **`secrets.py`** at the top of the repo holds your Wi-Fi details. It is gitignored.
+
+`tools/assemble` builds `system/` from these: a copy of the stock `firmware/`, without the apps listed under `leave_out` in `pyproject.toml`, with symlinks to `apps/` and `secrets.py`. `system/` mirrors `/system` on the badge and is gitignored. The other tools run `assemble` for you, and it only rebuilds when something changed. Everything else (tools, stubs, editor config) stays on this machine.
 
 ## Setup
 
 Needs [uv](https://docs.astral.sh/uv/), `git`, and `mpremote` for the badge (`uv tool install mpremote`).
 
 ```sh
+git clone --recurse-submodules <this repo>   # or, in a clone: git submodule update --init
 uv sync                          # ruff, ty and the MicroPython stubs into .venv/
 uv run tools/stubs.py typeshed   # build .typeshed/ (repeat after every uv sync)
+cp upstream/tufty2350/firmware/secrets.py .  # then fill in your Wi-Fi details
 ```
 
 In VS Code, install the recommended extensions (ty, Ruff, Python) and reload the window. Pylance stays off: it would check against CPython's standard library, not MicroPython's.
@@ -21,13 +29,14 @@ Every command below is also a VS Code task (Cmd+Shift+P → Tasks: Run Task). "C
 
 | Command | What it does |
 | --- | --- |
-| `tools/sim serve` | Run `system/` in Pimoroni's simulator (the one at [try.badgewa.re](https://try.badgewa.re)) at <http://127.0.0.1:8350/current>. Saving a file reloads it. |
-| `tools/sim select <file>` | Switch the simulator to that file's app, or to the menu for anything outside `system/apps/`. |
-| `tools/badge run <app>` | Run an app on the badge straight from `system/`, without copying, with its output in the terminal. |
+| `tools/sim serve` | Run the badge in Pimoroni's simulator (the one at [try.badgewa.re](https://try.badgewa.re)) at <http://127.0.0.1:8350/current>. Saving a file reloads it. |
+| `tools/sim select <file>` | Switch the simulator to that file's app, or to the menu for anything outside `apps/`. |
+| `tools/badge run <app>` | Run an app on the badge straight from this machine, without copying, with its output in the terminal. |
 | `tools/badge run --debug <app>` | The same, but a crash opens a REPL with the app's module loaded as `app`. |
-| `tools/badge deploy` | Copy `system/` onto the badge (through USB disk mode) and reboot it. |
+| `tools/badge deploy` | Copy `system/` (stock files plus `apps/`) onto the badge (through USB disk mode) and reboot it. |
 | `tools/badge info` | Firmware, storage, memory, battery, clock, settings and Wi-Fi state. |
-| `tools/check [app...]` | Lint with ruff, then type-check with ty. |
+| `tools/check [app...]` | Lint `apps/` with ruff, then type-check it with ty. |
+| `tools/assemble [--force]` | Rebuild `system/`. Run it yourself after `git submodule update` if nothing else does. |
 | `tools/agent-sim` | A headless badge for coding agents: the simulator's MicroPython core under Node, no browser, driven by commands (screenshot, press, log). Separate from `tools/sim`. Agent instructions in `.claude/skills/agent-sim/`. |
 
 `tools/badge` with no arguments lists the rest: `pull`, `mount`, `eject`, `repl`, `reset`, `shutdown`, `clean`.
@@ -38,7 +47,7 @@ There is no step debugger: the v3 firmware has no `sys.settrace`, so nothing can
 
 ## Type stubs
 
-ty checks `system/` as MicroPython 1.29 code, using three sets of stubs:
+ty checks `apps/` as MicroPython 1.29 code, using three sets of stubs:
 
 - **`.typeshed/`**: MicroPython's standard library (`time.ticks_ms`, `const()`...), built from the `micropython-rp2-rpi_pico2_w-stubs` package. Generated; not in git.
 - **`typings/__builtins__.pyi`, `typings/badgeware/`, `st7789.pyi`, `powman.pyi`, `secrets.pyi`**: the globals and modules the firmware provides (`badge`, `screen`, `run`, `State`...). Hand-written against the v3.1.1 source.
@@ -49,8 +58,9 @@ To move to a new firmware release:
 1. Change `TUFTY_TAG` in `tools/stubs.py` and run `uv run tools/stubs.py firmware`.
 2. Pin the matching MicroPython stubs version in `pyproject.toml`, then run `uv sync && uv run tools/stubs.py typeshed`.
 3. Check the hand-written stubs against the new `modules/common/badgeware/`.
+4. Move the submodule: `git -C upstream/tufty2350 fetch --tags && git -C upstream/tufty2350 checkout <tag>`, then commit `upstream/tufty2350`.
 
-On the badge, an app's folder is on `sys.path` while it runs, so `import ui` finds that app's own `ui.py`. `pyproject.toml` lists those app folders as import roots for the editor. Three apps each have their own `ui.py`, and in the editor they all resolve to the first one; `tools/check` checks each app separately and gets them right.
+On the badge, an app's folder is on `sys.path` while it runs, so `import ui` finds that app's own `ui.py`. `pyproject.toml` lists our app folders as import roots for the editor, and `tools/check` checks each app separately.
 
 ## Badge notes
 

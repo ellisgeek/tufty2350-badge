@@ -1,7 +1,7 @@
 {
     // Run tasks with Cmd+Shift+P > "Tasks: Run Task", or bind them to keys.
     // "current app" = the app folder the open file is in (anything outside
-    // system/apps/ runs the badge OS menu in the simulator).
+    // apps/ runs the badge OS menu in the simulator).
     //
     // MicroPython tracebacks from the badge or the simulator show up in the
     // Problems panel, pointing at the failing line in this repo.
@@ -143,7 +143,7 @@
         // ── Code checks and setup ───────────────────────────────────────────
         {
             "label": "Check: ruff + ty",
-            "detail": "Lint and type-check system/ (each app with its own import root)",
+            "detail": "Lint and type-check apps/ (each app with its own import root)",
             "type": "shell",
             "command": "${workspaceFolder}/tools/check",
             "group": "test",

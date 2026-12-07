@@ -1,3 +1,7 @@
 .DS_Store
 __pycache__/
 .pytest_cache/
+# built by tools/assemble from upstream/ and apps/
+/system/
+# Wi-Fi details; the template is upstream/tufty2350/firmware/secrets.py
+/secrets.py

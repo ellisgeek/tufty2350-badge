@@ -5,13 +5,16 @@
 # serial upload tools (MicroPico, `mpremote cp`) can't write to it.  The only
 # write path is USB mass-storage mode, which this script triggers over serial.
 #
-# The repo's system/ folder mirrors /system on the badge; everything else in
-# the repo (tools, docs, CI...) stays on your machine.
+# system/ mirrors /system on the badge. It isn't in git: tools/assemble builds it
+# from the upstream firmware (upstream/tufty2350) with our apps/ linked in, and
+# deploy and run rebuild it first. Everything else stays on your machine.
 #
 #   tools/badge deploy [--delete]  sync system/ -> badge via disk mode, reboot badge
 #   tools/badge pull [--delete] [--force]
-#                                  sync badge -> system/ (refuses to overwrite
-#                                  uncommitted local changes without --force)
+#                                  sync badge -> system/: changes to our apps land in
+#                                  apps/ (refuses to overwrite uncommitted local
+#                                  changes without --force); changes to stock files
+#                                  are lost on the next assemble
 #   tools/badge run [--debug] <app|path>
 #                                  run an app straight from system/ (no copy), with
 #                                  its output here. --debug: on a crash, open a REPL
@@ -36,6 +39,8 @@ PORT="${BADGE_PORT:-auto}"
 VOLUME="${BADGE_VOLUME:-/Volumes/TUFTY}"
 SRC_DIR="system"   # relative to ROOT; mirrors /system on the badge
 
+assemble() { "$ROOT/tools/assemble" --quiet; }
+
 export PATH="$HOME/.local/bin:$PATH"
 command -v mpremote >/dev/null || { echo "mpremote not found: run 'uv tool install mpremote'" >&2; exit 1; }
 
@@ -58,7 +63,7 @@ port_present() { [ "$PORT" != auto ] && [ -e "$PORT" ] || ls /dev/cu.usbmodem* >
 # Host/macOS junk never travels, and is never deleted by --delete either.
 RSYNC_EXCLUDES=(--exclude '.DS_Store' --exclude '._*' --exclude '__pycache__'
   --exclude '/.fseventsd' --exclude '/.metadata_never_index' --exclude '/.Spotlight-V100'
-  --exclude '/.Trashes' --exclude '/.badge_probe')
+  --exclude '/.Trashes' --exclude '/.badge_probe' --exclude '/.assembled')
 
 enter_disk_mode() {
   if [ ! -d "$VOLUME" ]; then
@@ -116,10 +121,18 @@ cmd_deploy() {
   local delete=""
   [ "${1:-}" = "--delete" ] && delete="--delete"
 
+  assemble
   enter_disk_mode
   echo "==> syncing $SRC_DIR/ -> $VOLUME"
   cd "$ROOT"
-  COPYFILE_DISABLE=1 rsync -rcv $delete "${RSYNC_EXCLUDES[@]}" "$SRC_DIR/" "$VOLUME/"
+  # system/ links our files in from apps/. macOS's rsync (openrsync) can't
+  # follow a link to a single file (-L fails on secrets.py), so sync from a
+  # copy with every link resolved into a real file.
+  local stage
+  stage="$(mktemp -d)"
+  cp -RL "$SRC_DIR/." "$stage/"
+  COPYFILE_DISABLE=1 rsync -rcv $delete "${RSYNC_EXCLUDES[@]}" "$stage/" "$VOLUME/"
+  rm -rf "$stage"
   clean_volume
   leave_disk_mode
 }
@@ -134,18 +147,23 @@ cmd_pull() {
     esac
   done
 
+  assemble
   enter_disk_mode
   cd "$ROOT"
   # Eject even if we bail out below, so the badge isn't left in disk mode.
   trap leave_disk_mode EXIT
 
   # Dry run first: refuse to clobber local files with uncommitted changes.
+  # -K keeps system/'s links to apps/ folders, so our apps' files land in apps/;
+  # resolve the links to compare against git.
   local incoming dirty clash
-  incoming="$(rsync -rcvn $delete "${RSYNC_EXCLUDES[@]}" "$VOLUME/" "$SRC_DIR/" \
+  incoming="$(rsync -rcvnK $delete "${RSYNC_EXCLUDES[@]}" "$VOLUME/" "$SRC_DIR/" \
     | { grep -vE '^(Transfer starting|sent |total size|$)|/$' || true; } \
-    | sed -e 's/^deleting //' -e "s#^#$SRC_DIR/#")"
+    | sed -e 's/^deleting //' -e "s#^#$SRC_DIR/#" \
+    | python3 -c 'import os, sys
+for p in sys.stdin.read().splitlines(): print(os.path.relpath(os.path.realpath(p)))')"
   if [ -z "$incoming" ]; then echo "==> repo already matches the badge"; return; fi
-  dirty="$(git status --porcelain --no-renames --untracked-files=all -- "$SRC_DIR" | cut -c4-)"
+  dirty="$(git status --porcelain --no-renames --untracked-files=all -- apps | cut -c4-)"
   clash="$(comm -12 <(sort <<<"$incoming") <(sort <<<"$dirty"))"
   if [ -n "$clash" ] && [ -z "$force" ]; then
     echo "!! these files have uncommitted local changes and differ on the badge:" >&2
@@ -155,7 +173,7 @@ cmd_pull() {
   fi
 
   echo "==> syncing $VOLUME -> $SRC_DIR/"
-  rsync -rcv $delete "${RSYNC_EXCLUDES[@]}" "$VOLUME/" "$SRC_DIR/"
+  rsync -rcvK $delete "${RSYNC_EXCLUDES[@]}" "$VOLUME/" "$SRC_DIR/"
   echo "==> review with: git status / git diff"
 }
 
@@ -177,8 +195,10 @@ cmd_clean() {
 cmd_run() {
   local debug=""
   if [ "${1:-}" = --debug ]; then debug=1; shift; fi
+  assemble
   local target="${1:?usage: badge run [--debug] <app name | path inside $SRC_DIR/apps/<name>/>}"
-  # Accept an app name, or any path inside system/apps/<name>/ (handy from VS Code).
+  # Accept an app name, or any path inside apps/<name>/ or system/apps/<name>/
+  # (handy from VS Code).
   target="${target#"$ROOT"/}"
   target="${target#"$SRC_DIR"/}"
   local app

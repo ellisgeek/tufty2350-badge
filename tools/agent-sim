@@ -5,7 +5,7 @@ people); the two can run at the same time.
 
   tools/agent-sim start [path] [--fresh] [--slowdown K]
                                            (re)start on an app: a file or folder
-                                           under system/apps/<app>/, or nothing
+                                           under apps/<app>/, or nothing
                                            for the menu. --fresh forgets /state.
                                            --slowdown: see SLOWDOWN below.
   tools/agent-sim screenshot [-o F] [--after MS] [--scale N]
@@ -118,7 +118,8 @@ def start(target: str, fresh: bool, slowdown: float, port: int) -> None:
     site = sim.ensure_simulator()
     app = sim.app_for(target) if target else None
     if target and not app:
-        sys.exit(f"agent-sim: {target} isn't under system/apps/<app>/")
+        sys.exit(f"agent-sim: {target} isn't under apps/<app>/")
+    sim.assemble(quiet=True)
 
     stop(quiet=True)
     if fresh:

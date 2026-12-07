@@ -101,7 +101,8 @@ const copyIn = (src, dst) => {
   for (const e of fs.readdirSync(src, { withFileTypes: true })) {
     if (e.name.startsWith('.')) continue;
     const s = path.join(src, e.name), d = `${dst}/${e.name}`;
-    if (e.isDirectory()) { mkdir(d); copyIn(s, d); }
+    // statSync follows symlinks: system/ links our apps in from apps/
+    if (fs.statSync(s).isDirectory()) { mkdir(d); copyIn(s, d); }
     else mp.FS.writeFile(d, fs.readFileSync(s));
   }
 };

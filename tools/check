@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Lint and type-check system/ the way the badge sees it.
+"""Lint and type-check our apps the way the badge sees them.
 
-  tools/check            ruff + ty over everything
-  tools/check <app>...   only these apps (folder names under system/apps/)
+  tools/check            ruff + ty over every app in apps/
+  tools/check <app>...   only these apps (folder names under apps/)
+
+Only whole apps (with an __init__.py) are code to check; a folder that just
+adds files to a stock app (apps/gallery) is skipped. The stock apps are
+Pimoroni's and aren't checked.
 
 ty runs once per app with that app's folder as an import root, which is what
 the badge does (launch() puts it on sys.path). One run over every app can't
@@ -51,24 +55,22 @@ def main() -> int:
         run("tools/stubs.py", "typeshed")
 
     ty = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["ty"]
-    apps = sys.argv[1:] or sorted(p.name for p in (ROOT / "system" / "apps").iterdir() if p.is_dir())
-    targets = [f"system/apps/{a}" for a in sys.argv[1:]] or ["system"]
+    apps = sys.argv[1:] or sorted(p.name for p in (ROOT / "apps").iterdir() if (p / "__init__.py").is_file())
+    ok = True
+    for app in apps:
+        if not (ROOT / "apps" / app / "__init__.py").is_file():
+            print(f"no app at apps/{app}", file=sys.stderr)
+            ok = False
+    apps = [app for app in apps if (ROOT / "apps" / app / "__init__.py").is_file()]
+    if not apps:
+        return 0 if ok else 1
 
-    ok = run("ruff", "check", "--output-format", "concise", *targets)
+    ok &= run("ruff", "check", "--output-format", "concise", *(f"apps/{a}" for a in apps))
     with tempfile.TemporaryDirectory() as tmp:
         config = Path(tmp) / "ty.toml"
-        if not sys.argv[1:]:
-            # everything outside the apps (main.py...)
-            config.write_text(ty_config(ty, ["system"]))
-            ok &= run("ty", "check", "--output-format", "concise", "--config-file", str(config),
-                      "--exclude", "system/apps/**", "system")
         for app in apps:
-            path = f"system/apps/{app}"
-            if not (ROOT / path).is_dir():
-                print(f"no app at {path}", file=sys.stderr)
-                ok = False
-                continue
-            config.write_text(ty_config(ty, ["system", path]))
+            path = f"apps/{app}"
+            config.write_text(ty_config(ty, [path]))
             ok &= run("ty", "check", "--output-format", "concise", "--config-file", str(config), path)
     return 0 if ok else 1
 

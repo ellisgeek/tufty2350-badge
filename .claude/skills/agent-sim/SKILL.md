@@ -1,19 +1,19 @@
 ---
 name: agent-sim
-description: Run a badge app headlessly and look at its screen, press its buttons and read its console, without a browser or the user's help. Use to see what an app under system/apps/ draws, check a change works, reproduce a bug, or test button input and saved state.
+description: Run a badge app headlessly and look at its screen, press its buttons and read its console, without a browser or the user's help. Use to see what an app under apps/ draws, check a change works, reproduce a bug, or test button input and saved state.
 ---
 
 # Agent simulator
 
-`tools/agent-sim` runs the web simulator's MicroPython core under Node: the same firmware Python, the repo's `system/`, no browser. It is yours. The user's simulator page (`tools/sim`, port 8350) is separate, and both can run at once, so leave theirs alone. `tools/agent-sim --help` lists every command and flag.
+`tools/agent-sim` runs the web simulator's MicroPython core under Node: the same firmware Python, the repo's `system/` (stock firmware plus our `apps/`, built by `start`), no browser. It is yours. The user's simulator page (`tools/sim`, port 8350) is separate, and both can run at once, so leave theirs alone. `tools/agent-sim --help` lists every command and flag.
 
 ## Loop
 
-1. `tools/agent-sim start system/apps/<app>` (any file inside the app works). It returns once the first frame is drawn, or reports the crash.
+1. `tools/agent-sim start apps/<app>` (any file inside the app works). It returns once the first frame is drawn, or reports the crash.
 2. Act: `press <buttons> --ms N` for taps, long holds and combos (`press a c --ms 1200` holds both together); `hold` / `hold` with no buttons for a hold that spans several screenshots.
 3. Look: `tools/agent-sim screenshot --after <ms>`, then open the printed PNG with Read. Every look is a screenshot you actually Read: describe the frame from the image, never from the code.
 4. `tools/agent-sim log` for print() output and tracebacks since your last `log`; `status` for fps, held buttons and `crashed`.
-5. After editing any file under `system/`, `start` again: the runner loads files once and never reloads.
+5. After editing any file under `apps/`, `start` again: the runner loads files once and never reloads.
 6. `tools/agent-sim stop` when the task is done. The runner otherwise keeps a core busy in the background.
 
 Done means: you have Read a screenshot showing the behaviour you set out to check, and `log` shows no traceback.

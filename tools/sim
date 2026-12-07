@@ -2,13 +2,15 @@
 """Run system/ in Pimoroni's Badgeware simulator (the one at try.badgewa.re).
 
   tools/sim serve [--port N]   serve the simulator at http://127.0.0.1:8350/
-  tools/sim select <path>      show an app: a file or folder under system/apps/<app>/,
-                               or anything else for the badge OS (menu)
+  tools/sim select <path>      show an app: a file or folder under apps/<app>/ (or
+                               system/apps/<app>/), or anything else for the badge OS (menu)
 
 The simulator is a static site with MicroPython compiled to WebAssembly; it
-lazy-loads the badge's files over HTTP. This server hands it the repo's system/
-in place of the copy it ships, so it runs your apps, not the demo ones. Saving
-any file under system/ reloads the page and re-runs what was showing.
+lazy-loads the badge's files over HTTP. This server hands it system/ (built by
+tools/assemble from the stock firmware and apps/) in place of the copy it
+ships, so it runs your apps, not the demo ones. Saving any file in apps/
+reloads the page and re-runs what was showing; adding or removing one
+rebuilds system/ first.
 
 The app's console output (print(), tracebacks) is echoed here as well as in
 the page, so VS Code's problem matcher can turn tracebacks into problems.
@@ -24,16 +26,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import queue
 import subprocess
 import sys
 import threading
 import time
+import types
 import urllib.error
 import urllib.parse
 import urllib.request
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -94,11 +99,38 @@ def describe(url: str) -> str:
     return Path(query).stem if query.startswith(LAUNCH_DIR) else "badge OS (menu)"
 
 
+def load_assemble():
+    """tools/assemble, which builds system/, as a module."""
+    sys.dont_write_bytecode = True
+    loader = SourceFileLoader("assemble", str(Path(__file__).resolve().parent / "assemble"))
+    module = types.ModuleType(loader.name)
+    module.__file__ = loader.path   # assemble finds the repo from it
+    loader.exec_module(module)
+    return module
+
+
+assemble = load_assemble().assemble
+
+
+def system_files() -> list[Path]:
+    """Every file in system/, following the links into apps/ (rglob doesn't),
+    leaving out hidden ones."""
+    files = []
+    for folder, dirs, names in os.walk(SYSTEM, followlinks=True):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        files.extend(Path(folder, n) for n in names if not n.startswith("."))
+    return files
+
+
 def app_for(path: str) -> str | None:
-    """The app a path belongs to (system/apps/<app>/...), or None for the OS."""
-    parts = Path(path).resolve().relative_to(ROOT).parts if Path(path).is_absolute() else Path(path).parts
-    if len(parts) >= 3 and parts[:2] == ("system", "apps") and (SYSTEM / "apps" / parts[2]).is_dir():
-        return parts[2]
+    """The app a path belongs to (apps/<app>/... or system/apps/<app>/...), or
+    None for the OS."""
+    p = Path(path)
+    parts = Path(os.path.abspath(p)).relative_to(ROOT).parts if p.is_absolute() else p.parts
+    if parts[:1] == ("system",):
+        parts = parts[1:]
+    if len(parts) >= 2 and parts[0] == "apps" and (SYSTEM / "apps" / parts[1]).is_dir():
+        return parts[1]
     return None
 
 
@@ -123,13 +155,15 @@ class State:
 
 
 def watch(state: State) -> None:
-    """Poll system/ and reload the simulator when anything in it changes."""
+    """Poll system/ and reload the simulator when anything in it changes,
+    rebuilding it first if a file was added to or removed from apps/."""
     def snapshot():
-        return {p: p.stat().st_mtime_ns for p in SYSTEM.rglob("*") if p.is_file()}
+        return {p: p.stat().st_mtime_ns for p in system_files()}
     before = snapshot()
     while True:
         time.sleep(0.4)
         try:
+            assemble(quiet=True)
             now = snapshot()
         except FileNotFoundError:  # a file vanished mid-walk (editor save dance)
             continue
@@ -213,7 +247,8 @@ def make_handler(site: Path, state: State):
             return super().do_GET()
 
         def serve_system(self, rel: str):
-            target = (SYSTEM / rel).resolve()
+            # normpath, not resolve: our files are symlinks out of system/ into apps/
+            target = Path(os.path.normpath(SYSTEM / rel))
             if not target.is_relative_to(SYSTEM) or not target.is_file():
                 return self.send_error(HTTPStatus.NOT_FOUND)
             return self.send_bytes(target.read_bytes(), self.guess_type(str(target)))
@@ -247,9 +282,8 @@ def make_handler(site: Path, state: State):
             rel = p.relative_to(sim_fs)
             if p.is_file() and rel.parts[0] != "system" and not p.name.startswith("."):
                 files[f"/{rel.as_posix()}"] = p.stat().st_size
-        for p in sorted(SYSTEM.rglob("*")):
-            if p.is_file() and not any(part.startswith(".") for part in p.relative_to(SYSTEM).parts):
-                files[f"/system/{p.relative_to(SYSTEM).as_posix()}"] = p.stat().st_size
+        for p in sorted(system_files()):
+            files[f"/system/{p.relative_to(SYSTEM).as_posix()}"] = p.stat().st_size
         return files
 
     return Handler
@@ -257,6 +291,7 @@ def make_handler(site: Path, state: State):
 
 def serve(port: int) -> None:
     print("── starting the simulator server", flush=True)
+    assemble()
     site = ensure_simulator()
     state = State()
     threading.Thread(target=watch, args=(state,), daemon=True).start()
@@ -271,6 +306,7 @@ def serve(port: int) -> None:
 
 
 def select(target: str, port: int) -> None:
+    assemble(quiet=True)
     app = app_for(target)
     query = urllib.parse.urlencode({"app": app or ""})
     for _ in range(40):  # the server may still be starting
