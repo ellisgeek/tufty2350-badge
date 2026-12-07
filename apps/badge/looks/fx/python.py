@@ -2,7 +2,10 @@
 simulator). Slow on the badge; here to show the picture. Keep each in step
 with its twin in fx/viper.py."""
 
+from struct import pack_into
+
 COOLING = const(5)     # fire: heat lost per row (const: a number viper can use)
+BIAS = const(1 << 22)  # dots: added to signed values so they store as unsigned words
 
 
 def metaballs(buf, w, h, balls, n, lut, phase):
@@ -92,3 +95,20 @@ def voxel(buf, w, h, hmap, cmap, lut, sky, rays, depth, steps, cx, cy, cam_h, ho
             z += 1
         for row in range(ybuf):
             buf[row * w + sx] = sky[row]
+
+
+def dots(fb, stride, w, h, rings, n, dirs, m):
+    """See fx/viper.py."""
+    for k in range(n):
+        cx = rings[k * 5] - BIAS
+        cy = rings[k * 5 + 1] - BIAS
+        rc = rings[k * 5 + 2] - BIAS
+        rs = rings[k * 5 + 3] - BIAS
+        colour = rings[k * 5 + 4]
+        for j in range(m):
+            c = dirs[j * 2] - 256
+            s = dirs[j * 2 + 1] - 256
+            x = (cx + ((c * rc - s * rs) >> 8)) >> 8
+            y = (cy + ((s * rc + c * rs) >> 8)) >> 8
+            if x >= 0 and x < w and y >= 0 and y < h:
+                pack_into("<I", fb, (y * stride + x) * 4, colour)

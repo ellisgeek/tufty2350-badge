@@ -1,32 +1,39 @@
 """Tunnel look: the demo effect of flying down a winding tube of dots, behind
-a dark glass card. Hold B for rainbow sine text."""
+a dark glass card. Hold B for the next colour; after the last comes rainbow
+sine text."""
 
 import math
+from array import array
 
 from looks.base import CARD_H, CARD_W, CX, CY, Look
+from looks.fx import BIAS, dots
 
 # Dot tunnel: rings of dots at increasing depth, each centred on a winding
 # path. The camera rides the path, so near rings surround the screen and the
 # far end of the tube swings off to the side as the path bends away.
-TUNNEL_RINGS = 40       # rings in view at once
-TUNNEL_POINTS = 24      # dots per ring
-TUNNEL_SPACING = 0.35   # world distance between rings
+TUNNEL_RINGS = 64       # rings in view at once
+TUNNEL_POINTS = 48      # dots per ring
+TUNNEL_SPACING = 0.22   # world distance between rings
 TUNNEL_SPEED = 0.0012   # world units per millisecond
 TUNNEL_FOCAL = 90       # projection scale in pixels (larger = narrower lens)
-TUNNEL_TWIST = 0.5      # radians each ring is rotated relative to the last
+TUNNEL_TWIST = 0.31     # radians each ring is rotated relative to the last
 TUNNEL_DEPTH = TUNNEL_RINGS * TUNNEL_SPACING
 
-RING_DIRS = tuple(
-    (math.cos(index * math.pi * 2 / TUNNEL_POINTS),
-     math.sin(index * math.pi * 2 / TUNNEL_POINTS))
-    for index in range(TUNNEL_POINTS)
-)
+# each dot's direction round its ring, (cos, sin) in 1/256 biased by 256, for fx.dots
+RING_DIRS = array("I", [
+    round(f(index * math.pi * 2 / TUNNEL_POINTS) * 256) + 256
+    for index in range(TUNNEL_POINTS) for f in (math.cos, math.sin)
+])
 
 # Keep the field near-black so the point cloud carries the contrast.
 LIGHTNESS = 4
 # The field takes a fraction of the dots' chroma: at full chroma a dark colour
 # is out of gamut and clamps to a much brighter indigo.
 BACKGROUND_CHROMA = 0.35
+
+# Hold B steps through these (oklch hue, 0-255; every colour in the look is
+# worked out from it), then rainbow text.
+HUES = (211, 20, 60, 110, 160)
 
 TEXT_COLOR = color.rgb(235, 240, 250)
 TEXT_SHADOW = color.rgb(0, 0, 0, 170)
@@ -49,10 +56,13 @@ class Tunnel(Look):
     uses_b_hold = True
 
     def __init__(self):
-        self.hue = 211
+        self.palette_index = 0
+        self.hue = HUES[0]
         self.chroma = 182
         self.rainbow = False
         self.palette = []
+        self.palette_words = array("I")
+        self.rings = array("I", [0] * (TUNNEL_RINGS * 5))   # per ring, for fx.dots
         self.background = color.rgb(0, 0, 0)
         self.refresh_colors()
 
@@ -72,20 +82,28 @@ class Tunnel(Look):
             )
             for index in range(16)
         ]
+        self.palette_words = array("I", [c.p for c in self.palette])
 
     def on_hold_b(self):
-        self.rainbow = not self.rainbow
+        # step through the hues, then rainbow text, then back to the first
+        self.palette_index = (self.palette_index + 1) % (len(HUES) + 1)
+        self.rainbow = self.palette_index == len(HUES)
+        if not self.rainbow:
+            self.hue = HUES[self.palette_index]
+            self.refresh_colors()
 
     def draw_background(self):
         screen.pen = self.background
         screen.clear()
 
-        put = screen.put
-        palette = self.palette
+        # Python works out each ring; fx.dots plots all their dots at once
+        palette = self.palette_words
         top = len(palette) - 1
         travel = badge.ticks * TUNNEL_SPEED
         cam_x, cam_y = tunnel_path(travel)
         first = int(travel / TUNNEL_SPACING) + 1
+        rings = self.rings
+        count = 0
 
         # far to near, so the brighter, denser far rings sit underneath
         for ring in range(first + TUNNEL_RINGS - 1, first - 1, -1):
@@ -99,7 +117,6 @@ class Tunnel(Look):
             level = min(1.0, 0.2 + depth * 1.4) * min(1.0, (1 - depth) / 0.12)
             if level <= 0:
                 continue
-            screen.pen = palette[int(level * top)]
 
             scale = TUNNEL_FOCAL / z
             path_x, path_y = tunnel_path(w)
@@ -113,10 +130,16 @@ class Tunnel(Look):
 
             # rotate each ring a little so the dots line up into spirals
             twist = ring * TUNNEL_TWIST
-            rc = math.cos(twist) * scale
-            rs = math.sin(twist) * scale
-            for c, s in RING_DIRS:
-                put(center_x + c * rc - s * rs, center_y + s * rc + c * rs)
+            at = count * 5
+            rings[at] = int(center_x * 256) + BIAS
+            rings[at + 1] = int(center_y * 256) + BIAS
+            rings[at + 2] = int(math.cos(twist) * scale * 256) + BIAS
+            rings[at + 3] = int(math.sin(twist) * scale * 256) + BIAS
+            rings[at + 4] = palette[int(level * top)]
+            count += 1
+
+        dots(screen.raw, screen.stride // 4, screen.width, screen.height,
+             rings, count, RING_DIRS, TUNNEL_POINTS)
 
     def draw_card(self, width):
         transform = self.flip_transform(width)

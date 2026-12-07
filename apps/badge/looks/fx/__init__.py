@@ -15,14 +15,14 @@ import math
 from array import array
 
 try:
-    from looks.fx.viper import caustics, fire, metaballs, plasma, voxel
+    from looks.fx.viper import BIAS, caustics, dots, fire, metaballs, plasma, voxel
     COMPILED = True
 except Exception as error:  # noqa: BLE001  (SyntaxError without viper; anything a kernel trips on)
     print("fx: viper kernels unavailable, using plain Python:", repr(error))
-    from looks.fx.python import caustics, fire, metaballs, plasma, voxel
+    from looks.fx.python import BIAS, caustics, dots, fire, metaballs, plasma, voxel
     COMPILED = False
 
-__all__ = ["COMPILED", "SINE", "canvas", "caustics", "fire", "lut", "metaballs", "plasma", "voxel"]
+__all__ = ["BIAS", "COMPILED", "SINE", "canvas", "caustics", "dots", "fire", "lut", "metaballs", "plasma", "voxel"]
 
 # One turn of a sine wave in 256 steps, 0-254 (127 is zero), for kernels
 # that sum waves with table lookups instead of math.sin.

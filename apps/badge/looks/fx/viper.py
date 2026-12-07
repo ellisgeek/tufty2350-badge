@@ -2,6 +2,7 @@
 in fx/python.py: same arguments, same maths, same pixels."""
 
 COOLING = const(5)     # fire: heat lost per row (const: a number viper can use)
+BIAS = const(1 << 22)  # dots: added to signed values so they store as unsigned words
 
 
 @micropython.viper
@@ -177,3 +178,35 @@ def voxel(buf, w: int, h: int, hmap, cmap, lut, sky, rays, depth, steps: int,
             p[row * w + sx] = sk[row]
             row += 1
         sx += 1
+
+
+@micropython.viper
+def dots(fb, stride: int, w: int, h: int, rings, n: int, dirs, m: int):
+    """Plot n rings of m one-pixel dots straight into a framebuffer (stride:
+    words per row), in order, so later rings land on top.
+
+    rings holds 5 words a ring: centre x and y in 1/256 pixels, then the
+    ring's rotated radius as (cos, sin) in 1/256 pixels, all biased by BIAS
+    to stay positive, then the dots' colour (a color.p word). dirs holds
+    each dot's direction round the ring as (cos, sin) in 1/256, biased by
+    256. Dots off the screen are skipped."""
+    p = ptr32(fb)
+    r = ptr32(rings)
+    d = ptr32(dirs)
+    k = 0
+    while k < n:
+        cx = r[k * 5] - BIAS
+        cy = r[k * 5 + 1] - BIAS
+        rc = r[k * 5 + 2] - BIAS
+        rs = r[k * 5 + 3] - BIAS
+        colour = r[k * 5 + 4]
+        j = 0
+        while j < m:
+            c = d[j * 2] - 256
+            s = d[j * 2 + 1] - 256
+            x = (cx + ((c * rc - s * rs) >> 8)) >> 8
+            y = (cy + ((s * rc + c * rs) >> 8)) >> 8
+            if x >= 0 and x < w and y >= 0 and y < h:
+                p[y * stride + x] = colour
+            j += 1
+        k += 1
