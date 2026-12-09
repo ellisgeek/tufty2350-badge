@@ -17,7 +17,7 @@
             "type": "node-terminal",
             "request": "launch",
             "preLaunchTask": "Simulator: server",
-            "command": "${workspaceFolder}/tools/sim select '${file}'",
+            "command": "uv run --quiet python tools/sim select '${file}'",
             "cwd": "${workspaceFolder}",
             "presentation": { "group": "1-simulator", "order": 1 },
             "serverReadyAction": {
@@ -32,7 +32,7 @@
             "type": "node-terminal",
             "request": "launch",
             "preLaunchTask": "Simulator: server",
-            "command": "${workspaceFolder}/tools/sim select",
+            "command": "uv run --quiet python tools/sim select",
             "cwd": "${workspaceFolder}",
             "presentation": { "group": "1-simulator", "order": 2 },
             "serverReadyAction": {
@@ -46,7 +46,7 @@
             "name": "Badge: run current app",
             "type": "node-terminal",
             "request": "launch",
-            "command": "${workspaceFolder}/tools/badge run '${relativeFile}'",
+            "command": "uv run --quiet python tools/badge run '${relativeFile}'",
             "cwd": "${workspaceFolder}",
             "presentation": { "group": "2-badge", "order": 1 }
         },
@@ -54,7 +54,7 @@
             "name": "Badge: debug current app",
             "type": "node-terminal",
             "request": "launch",
-            "command": "${workspaceFolder}/tools/badge run --debug '${relativeFile}'",
+            "command": "uv run --quiet python tools/badge run --debug '${relativeFile}'",
             "cwd": "${workspaceFolder}",
             "presentation": { "group": "2-badge", "order": 2 }
         },
@@ -62,7 +62,7 @@
             "name": "Badge: deploy",
             "type": "node-terminal",
             "request": "launch",
-            "command": "${workspaceFolder}/tools/badge deploy",
+            "command": "uv run --quiet python tools/badge deploy",
             "cwd": "${workspaceFolder}",
             "presentation": { "group": "2-badge", "order": 3 }
         }

@@ -11,3 +11,8 @@ __pycache__/
 /apps/badge/avatar*.png
 /apps/badge/stealth_avatar.png
 /apps/gallery/
+# firmware images tools/firmware downloads
+/.firmware/
+# picotool, if you drop it in here instead of installing it (tools/firmware finds it)
+/tools/picotool
+/tools/picotool.exe

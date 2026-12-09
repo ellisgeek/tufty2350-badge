@@ -19,6 +19,10 @@ and anything listed in [tool.badgeware] leave_out (pyproject.toml) taken away.
 Your files are symlinked in, not copied, so an edit shows up in system/ (and
 the simulators) straight away. Only adding or removing a file needs a rebuild,
 and the tools that use system/ (sim, agent-sim, badge) run this first.
+
+Windows only allows symlinks with Developer Mode on (Settings > System > For
+developers). Without it your files are copied, and any edit triggers a rebuild
+the next time a tool runs this.
 """
 
 import hashlib
@@ -26,7 +30,9 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
+from functools import cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,12 +46,28 @@ def settings() -> dict:
     return tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["badgeware"]
 
 
+@cache
+def can_symlink() -> bool:
+    """False on Windows without Developer Mode (or admin rights)."""
+    with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+        try:
+            (Path(tmp) / "link").symlink_to("target")
+        except OSError:
+            return False
+    return True
+
+
 def fingerprint(upstream: Path, leave_out: list[str]) -> str:
     """Everything a rebuild depends on: the upstream commit, the settings,
-    and which of our files exist (their contents come through the links)."""
+    and which of our files exist (their contents come through the links;
+    without links, their sizes and times too)."""
     head = subprocess.run(["git", "-C", str(upstream), "rev-parse", "HEAD"],
                           capture_output=True, text=True).stdout.strip()
-    ours = sorted(str(p.relative_to(ROOT)) for p in APPS.rglob("*") if not p.name.startswith("."))
+    ours = sorted(p.relative_to(ROOT).as_posix() for p in APPS.rglob("*") if not p.name.startswith("."))
+    if not can_symlink():
+        ours = [f"{rel} {(ROOT / rel).stat().st_size} {(ROOT / rel).stat().st_mtime_ns}" for rel in ours]
+        if SECRETS.exists():
+            ours.append(str(SECRETS.stat().st_mtime_ns))
     parts = [head, *leave_out, *ours, str(SECRETS.exists())]
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
@@ -57,6 +79,12 @@ def link(source: Path, target: Path) -> None:
     elif target.is_dir():
         shutil.rmtree(target)
     target.parent.mkdir(parents=True, exist_ok=True)
+    if not can_symlink():
+        if source.is_dir():
+            shutil.copytree(source, target, ignore=shutil.ignore_patterns(".*", "__pycache__"))
+        else:
+            shutil.copyfile(source, target)
+        return
     target.symlink_to(os.path.relpath(source, target.parent))
 
 

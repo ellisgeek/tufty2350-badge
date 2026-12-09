@@ -13,11 +13,18 @@ Only our own work is in git:
 
 ## Setup
 
-Needs [uv](https://docs.astral.sh/uv/), `git`, and `mpremote` for the badge (`uv tool install mpremote`).
+Needs [uv](https://docs.astral.sh/uv/) and `git`. Works on macOS, Linux and Windows.
 
 ```sh
-git clone --recurse-submodules <this repo>   # or, in a clone: git submodule update --init
-uv sync                          # ruff, ty and the MicroPython stubs into .venv/
+git clone --recurse-submodules <this repo>
+uv run tools/setup               # Windows: uv run python tools/setup
+```
+
+`tools/setup` sets up this machine and then the badge, if one is plugged in: it flashes the pinned firmware if the badge needs it, then deploys. [docs/new-badge.md](docs/new-badge.md) walks through it. By hand, the machine part is:
+
+```sh
+git submodule update --init
+uv sync                          # ruff, ty, mpremote and the MicroPython stubs into .venv/
 uv run tools/stubs.py typeshed   # build .typeshed/ (repeat after every uv sync)
 cp upstream/tufty2350/firmware/secrets.py .  # then fill in your Wi-Fi details
 ```
@@ -34,14 +41,18 @@ Every command below is also a VS Code task (Cmd+Shift+P → Tasks: Run Task). "C
 | `tools/sim select <file>` | Switch the simulator to that file's app, or to the menu for anything outside `apps/`. |
 | `tools/badge run <app>` | Run an app on the badge straight from this machine, without copying, with its output in the terminal. |
 | `tools/badge run --debug <app>` | The same, but a crash opens a REPL with the app's module loaded as `app`. |
-| `tools/badge deploy` | Copy `system/` (stock files plus `apps/`) onto the badge (through USB disk mode) and reboot it. |
+| `tools/badge deploy` | Copy what changed in `system/` (stock files plus `apps/`) onto the badge over USB serial, then reset it. `--delete` also removes files the repo doesn't have. |
+| `tools/firmware` | Compare the badge's firmware with the release the submodule is pinned to. `tools/firmware flash` downloads, checks and flashes it, with picotool if it finds one (on PATH, or dropped into `tools/`, which git ignores). |
+| `tools/setup` | Set up a new machine and badge; see [docs/new-badge.md](docs/new-badge.md). |
 | `tools/badge info` | Firmware, storage, memory, battery, clock, settings and Wi-Fi state. |
 | `tools/check [app...]` | Lint `apps/` with ruff, then type-check it with ty. |
 | `tools/push-private` | Push `main` plus your personal files to the private repo. |
 | `tools/assemble [--force]` | Rebuild `system/`. Run it yourself after `git submodule update` if nothing else does. |
 | `tools/agent-sim` | A headless badge for coding agents: the simulator's MicroPython core under Node, no browser, driven by commands (screenshot, press, log). Separate from `tools/sim`. Agent instructions in `.claude/skills/agent-sim/`. |
 
-`tools/badge` with no arguments lists the rest: `pull`, `mount`, `eject`, `repl`, `reset`, `shutdown`, `clean`.
+`tools/badge` with no arguments lists the rest: `pull`, `disk` (USB disk mode, for copying files by hand), `repl`, `reset`, `shutdown`, `clean`.
+
+On Windows, start the tools with `uv run python`, as in `uv run python tools/badge deploy`. The VS Code tasks already do this on every system. The tools talk to the badge with mpremote's own Python code (`tools/badgelink.py`), so nothing depends on how the OS mounts drives.
 
 Parts of an app that don't touch the badge can be tested under plain Python. Tests are in `tests/<app>/`, with a `conftest.py` that puts the app's folder on the path; run them all with `uv run pytest`, or one app's with `uv run pytest tests/<app>`.
 
@@ -61,12 +72,13 @@ To move to a new firmware release:
 2. Pin the matching MicroPython stubs version in `pyproject.toml`, then run `uv sync && uv run tools/stubs.py typeshed`.
 3. Check the hand-written stubs against the new `modules/common/badgeware/`.
 4. Move the submodule: `git -C upstream/tufty2350 fetch --tags && git -C upstream/tufty2350 checkout <tag>`, then commit `upstream/tufty2350`.
+5. Pin the new images' SHA-256 under `[tool.badgeware.firmware.sha256]` in `pyproject.toml` (the comment there has the command), then run `tools/firmware flash`.
 
 On the badge, an app's folder is on `sys.path` while it runs, so `import ui` finds that app's own `ui.py`. `pyproject.toml` lists our app folders as import roots for the editor, and `tools/check` checks each app separately.
 
 ## Badge notes
 
-- **`/system` is read-only to MicroPython.** The only way to write it is USB disk mode, which `tools/badge deploy` and `mount` switch on for you.
+- **`/system` is read-only to MicroPython.** Boot mounts it that way so the badge and a computer in USB disk mode never write it at the same time. `tools/badge deploy`, `pull` and `clean` remount it read-write for their serial session (`RW_SYSTEM` in `tools/badgelink.py`); the reset afterwards puts it back.
 - **`/` is a separate 1 MB internal filesystem.** It holds `/state` (app settings), and reflashing doesn't erase it. Keep everything else off it: the menu puts `/` first on `sys.path`, so a stray file there shadows the firmware's own module of the same name. A leftover `/secrets.py` once crashed the clock that way. `tools/badge info` flags anything unexpected under "root extras".
 - **`secrets.py`** holds the Wi-Fi details, region and timezone that the clock and ISS tracker need.
 - **The simulator** is downloaded once into `.sim/` at a pinned commit, matching the v3.1 firmware. `tools/sim` serves its own page, `tools/simulator/page.html`, in place of the simulator's: a flat badge (`tools/simulator/badge.js`: screen, buttons, case lights) over its console. No editor, Files panel or 3D view.

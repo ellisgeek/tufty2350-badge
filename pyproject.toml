@@ -15,6 +15,9 @@ dev = [
     "micropython-rp2-rpi_pico2_w-stubs==1.29.0.post1",
     # Pimoroni's C drivers: breakout_*, pcf85063a, pimoroni_i2c...
     "pimoroni-pico-stubs==1.21.0",
+    # Talks to the badge over USB serial. tools/badgelink.py uses its
+    # transport classes directly, which aren't a stable API: pinned.
+    "mpremote==1.29.0",
     "pytest>=9.2.0",
     "ruff>=0.17",
     "ty>=1.2",
@@ -46,6 +49,17 @@ personal = [
     "apps/badge/stealth_avatar.png",
     "apps/gallery",
 ]
+
+# Firmware images for the submodule's tag: tools/firmware checks a download
+# against these before flashing it. When you move the submodule, add the new
+# tag's hashes:
+#   gh release view <tag> -R pimoroni/tufty2350 --json assets -q '.assets[] | "\(.name) \(.digest)"'
+[tool.badgeware.firmware]
+repo = "pimoroni/tufty2350"
+
+[tool.badgeware.firmware.sha256]
+"tufty-v3.1.1-micropython.uf2" = "420237456980c84815e34c1b4643505cd4aaadae7150cc7d5ed412c37bbf4526"
+"tufty-v3.1.1-micropython-with-filesystem.uf2" = "2ea56534250abc1bb7b484f92ccd4fbfebe428f161daa00169a48b45da2fe74a"
 
 # ── pytest ───────────────────────────────────────────────────────────────────
 # Host-side tests for the parts of apps that don't touch the badge. Each

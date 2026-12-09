@@ -12,7 +12,7 @@
             "label": "Simulator: server",
             "detail": "Serve system/ in the badge simulator; reloads on save; app output and tracebacks land here",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/sim serve",
+            "command": "uv run --quiet python tools/sim serve",
             "isBackground": true,
             "presentation": { "reveal": "always", "panel": "dedicated", "clear": false },
             "problemMatcher": {
@@ -33,7 +33,7 @@
             "label": "Simulator: run current app",
             "detail": "Show the open file's app in the simulator (Cmd+click the link to open it in VS Code)",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/sim select '${file}'",
+            "command": "uv run --quiet python tools/sim select '${file}'",
             "dependsOn": "Simulator: server",
             "presentation": { "reveal": "silent", "panel": "shared" },
             "problemMatcher": []
@@ -41,7 +41,7 @@
         {
             "label": "Simulator: badge OS (menu)",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/sim select",
+            "command": "uv run --quiet python tools/sim select",
             "dependsOn": "Simulator: server",
             "presentation": { "reveal": "silent", "panel": "shared" },
             "problemMatcher": []
@@ -52,7 +52,7 @@
             "label": "Badge: run current app",
             "detail": "Run the open file's app on the badge straight from this folder (no copy)",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge run '${relativeFile}'",
+            "command": "uv run --quiet python tools/badge run '${relativeFile}'",
             "presentation": { "reveal": "always", "panel": "dedicated", "focus": true },
             "problemMatcher": {
                 "owner": "badge",
@@ -68,7 +68,7 @@
             "label": "Badge: debug current app",
             "detail": "Like run, but a crash drops into a REPL with the app's module loaded as `app`",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge run --debug '${relativeFile}'",
+            "command": "uv run --quiet python tools/badge run --debug '${relativeFile}'",
             "presentation": { "reveal": "always", "panel": "dedicated", "focus": true },
             "problemMatcher": {
                 "owner": "badge",
@@ -82,9 +82,9 @@
         },
         {
             "label": "Badge: deploy",
-            "detail": "Sync repo to /system via disk mode, then reboot the badge",
+            "detail": "Copy what changed in system/ to the badge over USB serial, then reset it",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge deploy",
+            "command": "uv run --quiet python tools/badge deploy",
             "group": { "kind": "build", "isDefault": true },
             "problemMatcher": []
         },
@@ -92,51 +92,53 @@
             "label": "Badge: info",
             "detail": "Firmware, storage, memory, battery, clock, settings and Wi-Fi state",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge info",
+            "command": "uv run --quiet python tools/badge info",
             "problemMatcher": []
         },
         {
             "label": "Badge: REPL",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge repl",
+            "command": "uv run --quiet python tools/badge repl",
             "presentation": { "focus": true },
             "problemMatcher": []
         },
         {
             "label": "Badge: reset",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge reset",
+            "command": "uv run --quiet python tools/badge reset",
             "problemMatcher": []
         },
         {
             "label": "Badge: shut down",
             "detail": "Power off; A, B, C, Up or Down wakes it",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge shutdown",
+            "command": "uv run --quiet python tools/badge shutdown",
             "problemMatcher": []
         },
         {
-            "label": "Badge: mount (disk mode)",
+            "label": "Badge: disk mode",
+            "detail": "Make the badge a USB drive for copying files by hand; eject it to reboot",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge mount",
+            "command": "uv run --quiet python tools/badge disk",
             "problemMatcher": []
         },
         {
-            "label": "Badge: eject",
+            "label": "Badge: firmware check",
+            "detail": "Compare the badge's firmware with the release upstream/tufty2350 is pinned to",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge eject",
+            "command": "uv run --quiet python tools/firmware",
             "problemMatcher": []
         },
         {
             "label": "Badge: pull",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge pull",
+            "command": "uv run --quiet python tools/badge pull",
             "problemMatcher": []
         },
         {
             "label": "Badge: clean OS junk",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/badge clean",
+            "command": "uv run --quiet python tools/badge clean",
             "problemMatcher": []
         },
 
@@ -145,7 +147,7 @@
             "label": "Check: ruff + ty",
             "detail": "Lint and type-check apps/ (each app with its own import root)",
             "type": "shell",
-            "command": "${workspaceFolder}/tools/check",
+            "command": "uv run --quiet python tools/check",
             "group": "test",
             "problemMatcher": [
                 {

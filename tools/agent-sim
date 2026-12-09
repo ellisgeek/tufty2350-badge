@@ -99,11 +99,14 @@ def stop(quiet: bool = False) -> None:
         return
     try:
         os.kill(pid, signal.SIGTERM)  # the runner saves /state on its way out
-        for _ in range(50):
-            os.kill(pid, 0)
-            time.sleep(0.05)
-        os.kill(pid, signal.SIGKILL)
-    except ProcessLookupError:
+        # On Windows that was already TerminateProcess, and os.kill(pid, 0)
+        # would kill rather than probe, so there is nothing to wait for.
+        if os.name != "nt":
+            for _ in range(50):
+                os.kill(pid, 0)
+                time.sleep(0.05)
+            os.kill(pid, signal.SIGKILL)
+    except (ProcessLookupError, OSError):
         pass
     PID_FILE.unlink(missing_ok=True)
     if not quiet:
