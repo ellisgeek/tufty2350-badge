@@ -218,8 +218,10 @@ class HostUsb:
 
 
 def ser(serial: str | None) -> list[str]:
-    """picotool's option to pick one badge by serial number."""
-    return ["--ser", serial] if serial else []
+    """picotool's option to pick one badge by serial number. MicroPython's USB
+    port reports the chip ID in lowercase hex, the boot ROM in uppercase, and
+    picotool matches it case-sensitively."""
+    return ["--ser", serial.upper()] if serial else []
 
 
 # picotool: the boot ROM's PICOBOOT USB interface
