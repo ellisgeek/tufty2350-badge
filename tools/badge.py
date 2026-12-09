@@ -31,6 +31,9 @@ deploy and run rebuild it first.
                                  hand. Eject the drive to reboot it
   uv run badge info              firmware, storage, memory, battery, clock, settings and
                                  Wi-Fi state (read-only; badge resets after)
+  uv run badge clock             set the badge's clocks from this computer, as the clock
+                                 app's Wi-Fi sync does: local time for TIMEZONE and REGION
+                                 in secrets.py. Then reset it
   uv run badge repl              attach to the badge's REPL / console output
   uv run badge reset             hard-reset the badge
   uv run badge shutdown [--ship]  power the badge off: A, B, C, Up or Down wakes it.
@@ -181,6 +184,84 @@ def cmd_info() -> None:
             badge.reset()
 
 
+# The badge keeps local time in two clocks: the RP2350's own (time.localtime()),
+# which a power-off loses, and the PCF85063A chip on the battery, which
+# badgeware/rtc.py copies back at boot. The clock app's Wi-Fi sync (update_time()
+# in its __init__.py) gets UTC from NTP, adds TIMEZONE and REGION's daylight
+# saving from secrets.py with its daylightsaving.py, and writes the result to
+# both. set_clocks() below does the same with the host's UTC in place of NTP.
+CLOCK_SETUP = """
+import sys, time, machine, pcf85063a, secrets
+sys.path.insert(0, '/system/apps/clock')
+from daylightsaving import DaylightSavingPolicy, DaylightSaving
+sys.path.pop(0)
+chip = pcf85063a.PCF85063A(machine.I2C())
+def clocks():
+    print(tuple(time.localtime()[:6]))
+    print(tuple(chip.datetime()[:6]))
+def set_clocks(utc, region):
+    machine.RTC().datetime(utc)
+    hemi, w_in, m_in, d_in, h_in, w_out, m_out, d_out, h_out, extra = region
+    tz = secrets.TIMEZONE * 60
+    dst = DaylightSaving(DaylightSavingPolicy(hemi, w_in, m_in, d_in, h_in, tz + extra),
+                         DaylightSavingPolicy(hemi, w_out, m_out, d_out, h_out, tz))
+    tm = time.gmtime(dst.localtime(time.mktime(time.gmtime())))
+    machine.RTC().datetime((tm[0], tm[1], tm[2], tm[6], tm[3], tm[4], tm[5], 0))
+    chip.datetime((tm[0], tm[1], tm[2], tm[3], tm[4], tm[5], tm[6]))
+"""
+
+
+def clock_regions() -> dict:
+    """The clock app's daylight saving rules: its `regions` table."""
+    import ast
+    tree = ast.parse((SYSTEM / "apps" / "clock" / "__init__.py").read_text())
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", "") == "regions" for t in node.targets):
+            return ast.literal_eval(node.value)
+    sys.exit("couldn't find the regions table in the clock app")
+
+
+def badge_clocks(badge: SerialConnection) -> list[float]:
+    """Both of the badge's clocks, as if they were Unix times (system, then the chip)."""
+    import ast
+    import calendar
+    lines = badge.exec("clocks()").strip().splitlines()
+    return [calendar.timegm(ast.literal_eval(line)) for line in lines]
+
+
+def utc_offset(seconds: float) -> str:
+    """How a clock reading compares with UTC: its time zone, and how far off within it."""
+    if abs(seconds) > 14 * 3600 + 60:
+        return "not set"
+    zone = round(seconds / 900) * 900   # zones are whole quarter-hours
+    return f"UTC{zone / 3600:+g}, {seconds - zone:+.1f} s"
+
+
+def cmd_clock() -> None:
+    import time
+    fresh_build()   # the clock app's regions table comes from system/
+    regions = clock_regions()
+    with SerialConnection() as badge:
+        try:
+            badge.exec(CLOCK_SETUP)
+            region, zone = badge.exec("print(secrets.REGION); print(secrets.TIMEZONE)").split()
+            if region not in regions:
+                sys.exit(f"REGION {region!r} in secrets.py isn't one the clock app knows: "
+                         + ", ".join(sorted(regions)))
+            before = [t - time.time() for t in badge_clocks(badge)]
+            time.sleep(1 - time.time() % 1)   # the chip counts whole seconds: start on one
+            y, mo, d, h, mi, s, wd = time.gmtime()[:7]
+            badge.exec(f"set_clocks(({y}, {mo}, {d}, {wd}, {h}, {mi}, {s}, 0), {regions[region]!r})")
+            readings = badge_clocks(badge)
+            after = [t - time.time() for t in readings]
+        finally:
+            badge.reset()
+    for name, was, now in zip(("system", "rtc chip"), before, after, strict=True):
+        print(f"    {name:9} was {utc_offset(was)}; now {utc_offset(now)}")
+    shown = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(readings[0]))
+    print(f"==> set the badge to {shown} (TIMEZONE {zone}, REGION {region!r} from secrets.py)")
+
+
 # The same two power-offs as holding the reset button until the case lights
 # fade (with Up and Down held for shipping mode); see handle_long_press() in the
 # firmware's modules/c/powman/powman.c. The call never returns: the badge drops
@@ -213,6 +294,7 @@ def main() -> None:
             "clean": lambda: cmd_clean(args),
             "disk": cmd_disk,
             "info": cmd_info,
+            "clock": cmd_clock,
             "repl": lambda: sys.exit(badgelink.mpremote("repl")),
             "reset": lambda: SerialConnection(soft_reset=False).reset(),
             "shutdown": lambda: cmd_shutdown(args),

@@ -45,6 +45,7 @@ Every command below is also a VS Code task (Cmd+Shift+P → Tasks: Run Task). "C
 | `uv run firmware` | Compare the badge's firmware with the release the submodule is pinned to. `uv run firmware flash` downloads, checks and flashes it, with picotool if it finds one (on PATH, or dropped into `tools/`, which git ignores). |
 | `uv run setup` | Set up a new machine and badge; see [docs/new-badge.md](docs/new-badge.md). |
 | `uv run badge info` | Firmware, storage, memory, battery, clock, settings and Wi-Fi state. |
+| `uv run badge clock` | Set the badge's clock from this computer, without Wi-Fi: local time for `TIMEZONE` and `REGION` in `secrets.py`, as the clock app's sync sets it. |
 | `uv run check [app...]` | Lint `apps/` with ruff, then type-check it with ty. |
 | `uv run push-private` | Push `main` plus your personal files to the private repo. |
 | `uv run assemble [--force]` | Rebuild `system/`. Run it yourself after `git submodule update` if nothing else does. |
