@@ -1,5 +1,5 @@
 /* A flat stand-in for the simulator's 3D badge (simulator/badge3d.js).
-   tools/sim.py serves this file at that path, so boot.js loads it unchanged:
+   page.py serves this file at that path, so boot.js loads it unchanged:
    same export, same returned controls. It draws the screen into a <canvas>,
    puts the buttons around it and shows the four case lights as glows in the
    corners. No three.js, no model download.

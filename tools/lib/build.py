@@ -22,7 +22,7 @@ and anything listed in [tool.badgeware] leave_out (pyproject.toml) taken away.
 
 Your files are symlinked in, not copied, so an edit shows up in system/ (and
 the simulators) straight away. Only adding or removing a file needs a rebuild,
-and the tools that use system/ (sim, agent-sim, badge) run this first.
+and the tools that use system/ (sim, badge) run this first.
 
 Windows only allows symlinks with Developer Mode on (Settings > System > For
 developers). Without it your files are copied, and any edit triggers a rebuild

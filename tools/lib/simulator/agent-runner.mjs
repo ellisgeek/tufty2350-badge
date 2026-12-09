@@ -1,7 +1,7 @@
 /* Headless badge for agents: the simulator's MicroPython core under Node, with
-   no browser. Started and driven by tools/agent_sim.py; see that and
-   .claude/skills/agent-sim/SKILL.md. Separate from tools/sim.py, which is the
-   human-facing simulator page.
+   no browser. Started and driven by headless.py (`uv run sim agent`); see
+   that and .claude/skills/agent-sim/SKILL.md. page.py is the human-facing
+   simulator page.
 
    It loads the same Emscripten build of MicroPython the web simulator runs
    (Asyncify flavour, which Node supports without flags), copies the firmware's
@@ -34,10 +34,11 @@ import { parseArgs } from 'node:util';
 
 const { values: opt } = parseArgs({
   options: {
-    sim:    { type: 'string' },   // .sim/web-simulator/simulator
-    files:  { type: 'string' },   // JSON: the build, path under /system -> file on disk
-    state:  { type: 'string' },   // folder mirrored to /state
-    app:    { type: 'string', default: '' },   // app folder name; '' runs main.py (the menu)
+    engine:  { type: 'string' },   // .sim/web-simulator/simulator: the MicroPython build
+    image:   { type: 'string' },   // JSON: every file on the badge, badge path -> file on disk
+    program: { type: 'string' },   // the Python that runs the app (or the menu)
+    state:   { type: 'string' },   // folder mirrored to /state
+    app:     { type: 'string', default: 'menu' },   // its name, for /status
     port:   { type: 'string', default: '8351' },
     // Run as if on a CPU this many times slower: after each frame, block for
     // (slowdown - 1) x the CPU time it took. 1 = as fast as this machine goes.
@@ -87,7 +88,7 @@ globalThis.sim_pwm_set = (gpio, _freq, duty) => {
 };
 globalThis.backlight = () => {};
 
-const { loadMicroPython } = await import(path.join(opt.sim, 'asyncify', 'micropython.mjs'));
+const { loadMicroPython } = await import(path.join(opt.engine, 'asyncify', 'micropython.mjs'));
 const mp = await loadMicroPython({
   heapsize: 7 * 1024 * 1024,
   linebuffer: true,
@@ -95,8 +96,13 @@ const mp = await loadMicroPython({
   stderr: log,
 });
 
-/* -- Filesystem: firmware files, then the build, then saved /state ------- */
+/* -- Filesystem: the badge's files (from Python), then saved /state ------ */
 const mkdir = (p) => { try { mp.FS.mkdir(p); } catch { /* exists */ } };
+for (const [badgePath, file] of Object.entries(JSON.parse(fs.readFileSync(opt.image, 'utf8')))) {
+  let dir = '';
+  for (const part of badgePath.split('/').slice(1, -1)) mkdir(dir += '/' + part);
+  mp.FS.writeFile(badgePath, fs.readFileSync(file));
+}
 const copyIn = (src, dst) => {
   for (const e of fs.readdirSync(src, { withFileTypes: true })) {
     if (e.name.startsWith('.')) continue;
@@ -105,19 +111,6 @@ const copyIn = (src, dst) => {
     else mp.FS.writeFile(d, fs.readFileSync(s));
   }
 };
-const firmware = path.join(opt.sim, 'filesystem');
-for (const e of fs.readdirSync(firmware, { withFileTypes: true })) {
-  if (e.name === 'system' || e.name.startsWith('.')) continue;   // its demo system/ is replaced by ours
-  const s = path.join(firmware, e.name);
-  if (e.isDirectory()) { mkdir('/' + e.name); copyIn(s, '/' + e.name); }
-  else mp.FS.writeFile('/' + e.name, fs.readFileSync(s));
-}
-mkdir('/system');
-for (const [rel, file] of Object.entries(JSON.parse(fs.readFileSync(opt.files, 'utf8')))) {
-  let dir = '/system';
-  for (const part of rel.split('/').slice(0, -1)) mkdir(dir += '/' + part);
-  mp.FS.writeFile(`/system/${rel}`, fs.readFileSync(file));
-}
 fs.mkdirSync(opt.state, { recursive: true });
 mkdir('/state');
 copyIn(opt.state, '/state');
@@ -193,7 +186,7 @@ http.createServer(async (req, res) => {
     switch (url.pathname) {
       case '/status':
         return reply(res, 200, {
-          app: opt.app || 'menu', frames, fps: fps(), slowdown, crashed,
+          app: opt.app, frames, fps: fps(), slowdown, crashed,
           size: frame ? [frame.w, frame.h] : null,
           held: Object.keys(BUTTONS).filter((n) => input & BUTTONS[n]),
           caselights,
@@ -234,12 +227,9 @@ http.createServer(async (req, res) => {
 }).listen(parseInt(opt.port, 10), '127.0.0.1', () => log(`agent-runner: listening on 127.0.0.1:${opt.port}`));
 
 /* -- Run -------------------------------------------------------------- */
-const program = opt.app
-  ? `launch(${JSON.stringify('/system/apps/' + opt.app)})`
-  : 'exec(open("/system/main.py").read())';
 try {
   await mp.runPython('import sys\nsys.path.insert(0, "/")\nimport badgeware');
-  await mp.runPython(program);
+  await mp.runPython(opt.program);
   // an app that returned without blocking: drive its frame loop, as the web simulator does
   await mp.runPython('try:\n    while True:\n        _update(update)\nexcept NameError:\n    pass\n');
   log('agent-runner: the program ended');

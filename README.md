@@ -48,7 +48,7 @@ Every command below is also a VS Code task (Cmd+Shift+P → Tasks: Run Task). "C
 | `uv run check [app...]` | Lint `apps/` with ruff, then type-check it with ty. |
 | `uv run push-private` | Push `main` plus your personal files to the private repo. |
 | `uv run assemble [--force]` | Rebuild `system/`. Run it yourself after `git submodule update` if nothing else does. |
-| `uv run agent-sim` | A headless badge for coding agents: the simulator's MicroPython core under Node, no browser, driven by commands (screenshot, press, log). Separate from `uv run sim`. Agent instructions in `.claude/skills/agent-sim/`. |
+| `uv run sim agent` | A headless badge for coding agents: the same simulator core under Node, no browser, driven by commands (`start`, `screenshot`, `press`, `log`). Separate from the page; both can run at once. Agent instructions in `.claude/skills/agent-sim/`. |
 
 `uv run badge` with no arguments lists the rest: `pull`, `disk` (USB disk mode, for copying files by hand), `repl`, `reset`, `shutdown`, `clean`.
 
@@ -83,4 +83,4 @@ On the badge, an app's folder is on `sys.path` while it runs, so `import ui` fin
 - **`/system` is read-only to MicroPython.** Boot mounts it that way so the badge and a computer in USB disk mode never write it at the same time. `uv run badge deploy`, `pull` and `clean` remount it read-write for their serial session (`RW_SYSTEM` in `tools/lib/badgesync.py`, ADR 0003); the reset afterwards puts it back.
 - **`/` is a separate 1 MB internal filesystem.** It holds `/state` (app settings), and reflashing doesn't erase it. Keep everything else off it: the menu puts `/` first on `sys.path`, so a stray file there shadows the firmware's own module of the same name. A leftover `/secrets.py` once crashed the clock that way. `uv run badge info` flags anything unexpected under "root extras".
 - **`secrets.py`** holds the Wi-Fi details, region and timezone that the clock and ISS tracker need.
-- **The simulator** is downloaded once into `.sim/` at a pinned commit, matching the v3.1 firmware. `uv run sim` serves its own page, `tools/lib/simulator/page.html`, in place of the simulator's: a flat badge (`tools/lib/simulator/badge.js`: screen, buttons, case lights) over its console. No editor, Files panel or 3D view.
+- **The simulator** is downloaded once into `.sim/` at a pinned commit, matching the v3.1 firmware. `uv run sim serve` serves its own page, `tools/lib/simulator/page.html`, in place of the simulator's: a flat badge (`tools/lib/simulator/badge.js`: screen, buttons, case lights) over its console. No editor, Files panel or 3D view.

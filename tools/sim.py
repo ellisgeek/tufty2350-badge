@@ -1,316 +1,86 @@
-#!/usr/bin/env python3
-"""Run system/ in Pimoroni's Badgeware simulator (the one at try.badgewa.re).
+"""Run the badge in Pimoroni's Badgeware simulator (the one at try.badgewa.re),
+with this repo's build in place of its demo apps. The engine and its two
+front-ends live in tools/lib/simulator/.
 
-  uv run sim serve [--port N]  serve the simulator at http://127.0.0.1:8350/
+The page, for people (port 8350):
+
+  uv run sim serve [--port N]  serve the simulator at http://127.0.0.1:8350/; it
+                               reloads on save
   uv run sim select <path>     show an app: a file or folder under apps/<app>/ (or
-                               system/apps/<app>/), or anything else for the badge OS (menu)
+                               system/apps/<app>/), or anything else for the menu
 
-The simulator is a static site with MicroPython compiled to WebAssembly; it
-lazy-loads the badge's files over HTTP. This server hands it system/ (built by
-uv run assemble from the stock firmware and apps/) in place of the copy it
-ships, so it runs your apps, not the demo ones. Saving any file in apps/
-reloads the page and re-runs what was showing; adding or removing one
-rebuilds system/ first.
+The headless badge, for agents (port 8351; see .claude/skills/agent-sim/SKILL.md):
 
-The app's console output (print(), tracebacks) is echoed here as well as in
-the page, so VS Code's problem matcher can turn tracebacks into problems.
+  uv run sim agent start [path] [--fresh] [--slowdown K]
+                               (re)start on an app, or the menu with no path.
+                               --fresh forgets /state. --slowdown: how many times
+                               slower than this machine the badge runs (default 10)
+  uv run sim agent screenshot [-o F] [--after MS] [--scale N]
+                               save the screen as a PNG and print its path
+  uv run sim agent press <btn>... [--ms N]
+                               hold buttons together for N ms (default 150):
+                               a b c up down home
+  uv run sim agent hold [btn...]
+                               hold buttons until the next hold; none = let go
+  uv run sim agent log [--all] console output since the last `log` (or all)
+  uv run sim agent status      app, frames, fps, held buttons, crash
+  uv run sim agent stop
 
-The simulator is fetched once into .sim/ at the commit pinned below (it tracks
-the v3.1 firmware, matching typings/). Its page is replaced by
-tools/lib/simulator/page.html and its 3D badge by tools/lib/simulator/badge.js:
-a flat badge (screen, buttons, case lights) over the console. Click the
-buttons, or use the arrow keys, A/B/C and space. The console's Home button goes back to BadgeOS.
+The two run separately, with their own ports and their own /state.
 """
 
 from __future__ import annotations
 
 import argparse
-import json
-import queue
-import subprocess
-import sys
-import threading
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
-from http import HTTPStatus
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from tools import ROOT
-from tools.lib.build import assemble, fresh_build
-
-SIM_DIR = ROOT / ".sim"
-SIM_REPO = "https://github.com/pimoroni/badgeware-web-simulator"
-SIM_COMMIT = "eb3b3fbf27e6e61635aef5de11ab17e6303e8c20"
-DEFAULT_PORT = 8350
-LAUNCH_DIR = "/system/.launch/"  # virtual: a stub per app that launch()es it
-PAGE = Path(__file__).resolve().parent / "lib" / "simulator" / "page.html"
-BADGE = Path(__file__).resolve().parent / "lib" / "simulator" / "badge.js"  # served in place of the 3D badge
-
-# Added to the simulator's page: follow the server's lead (reload on save,
-# switch to the selected app), and echo the console output back to the server.
-LIVE_RELOAD = """
-<script>
-(() => {
-  const events = new EventSource('/__events');
-  events.onmessage = (e) => {
-    const target = JSON.parse(e.data).url;
-    if (target === location.pathname + location.search) location.reload();
-    else location.href = target;
-  };
-  const out = document.querySelector('#stdout > div');
-  if (!out) return;
-  let lines = [], timer = null;
-  new MutationObserver((changes) => {
-    for (const change of changes) for (const node of change.addedNodes) lines.push(node.textContent);
-    timer ??= setTimeout(() => {
-      fetch('/__log', { method: 'POST', body: lines.join(''), keepalive: true });
-      lines = []; timer = null;
-    }, 100);
-  }).observe(out, { childList: true });
-})();
-</script>
-"""
-
-
-def ensure_simulator() -> Path:
-    site = SIM_DIR / "web-simulator"
-    head = subprocess.run(["git", "-C", str(site), "rev-parse", "HEAD"],
-                          capture_output=True, text=True).stdout.strip()
-    if head == SIM_COMMIT:
-        return site
-    print(f"fetching the simulator ({SIM_REPO} @ {SIM_COMMIT[:12]})...", flush=True)
-    SIM_DIR.mkdir(exist_ok=True)
-    (SIM_DIR / ".gitignore").write_text("*\n")
-    if not (site / ".git").is_dir():
-        subprocess.run(["git", "init", "--quiet", str(site)], check=True)
-    subprocess.run(["git", "-C", str(site), "fetch", "--quiet", "--depth", "1", SIM_REPO, SIM_COMMIT], check=True)
-    subprocess.run(["git", "-C", str(site), "-c", "advice.detachedHead=false", "checkout", "--quiet", "--force",
-                    "FETCH_HEAD"], check=True)
-    return site
-
-
-def describe(url: str) -> str:
-    query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query).get("file", [""])[0]
-    return Path(query).stem if query.startswith(LAUNCH_DIR) else "badge OS (menu)"
-
-
-def page_url(app: str | None) -> str:
-    return f"/?file={urllib.parse.quote(LAUNCH_DIR + app + '.py')}" if app else "/"
-
-
-class State:
-    def __init__(self) -> None:
-        self.url = page_url(None)
-        self.build = fresh_build()
-        self.files = self.build.files()  # kept current by watch()
-        self.listeners: list[queue.Queue[str]] = []
-        self.lock = threading.Lock()
-
-    def broadcast(self, url: str | None = None, why: str = "") -> None:
-        with self.lock:
-            if url:
-                self.url = url
-            # VS Code's problem matcher clears old tracebacks on this line
-            print(f"── running {describe(self.url)}{why}", flush=True)
-            for q in self.listeners:
-                q.put(self.url)
-
-
-def watch(state: State) -> None:
-    """Poll the build and reload the simulator when anything in it changes,
-    rebuilding it first if a file was added to or removed from apps/. Keeps
-    state.files, the build's file list, current for the server."""
-    def snapshot() -> dict[str, int]:
-        assemble(quiet=True)
-        files = state.build.files()
-        stamps = {rel: path.stat().st_mtime_ns for rel, path in files.items()}
-        state.files = files
-        return stamps
-    before = snapshot()
-    while True:
-        time.sleep(0.4)
-        try:
-            now = snapshot()
-        except FileNotFoundError:  # a file vanished mid-walk (editor save dance)
-            continue
-        if now != before:
-            changed = sorted((now.keys() ^ before.keys()) |
-                             {rel for rel in now.keys() & before.keys() if now[rel] != before[rel]})
-            time.sleep(0.15)  # let a multi-file save settle
-            try:
-                before = snapshot()
-            except FileNotFoundError:
-                before = now
-            names = ", ".join(changed[:3])
-            state.broadcast(why=f" (changed: {names})" if names else "")
-
-
-def make_handler(site: Path, state: State):
-    sim_fs = site / "simulator" / "filesystem"
-
-    class Handler(SimpleHTTPRequestHandler):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, directory=str(site), **kwargs)
-
-        def log_message(self, fmt, *args):  # only report problems
-            if args and str(args[1])[:1] in "45":
-                sys.stderr.write(f"{self.address_string()} {fmt % args}\n")
-
-        def end_headers(self):
-            # Every run must see the files as they are now.
-            self.send_header("Cache-Control", "no-store")
-            super().end_headers()
-
-        def send_bytes(self, body: bytes, content_type: str, status=HTTPStatus.OK):
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            if self.command != "HEAD":
-                self.wfile.write(body)
-
-        def do_HEAD(self):
-            self.do_GET()
-
-        def do_POST(self):
-            if urllib.parse.urlsplit(self.path).path != "/__log":
-                return self.send_error(HTTPStatus.NOT_FOUND)
-            length = int(self.headers.get("Content-Length") or 0)
-            text = self.rfile.read(length).decode(errors="replace")
-            sys.stdout.write(text if text.endswith("\n") else text + "\n")
-            sys.stdout.flush()
-            return self.send_bytes(b"", "text/plain", HTTPStatus.NO_CONTENT)
-
-        def do_GET(self):
-            url = urllib.parse.urlsplit(self.path)
-            path = urllib.parse.unquote(url.path)
-            if path == "/__events":
-                return self.events()
-            if path == "/__select":
-                app = urllib.parse.parse_qs(url.query).get("app", [""])[0] or None
-                state.broadcast(page_url(app))
-                with state.lock:
-                    pages = len(state.listeners)
-                # `select` opens a page only if none is following the server.
-                return self.send_bytes(f"{state.url}\n{pages}".encode(), "text/plain")
-            if path == "/current":
-                self.send_response(HTTPStatus.FOUND)
-                self.send_header("Location", state.url)
-                return self.end_headers()
-            if path in ("/", "/index.html"):
-                html = PAGE.read_text()
-                return self.send_bytes(html.replace("</body>", LIVE_RELOAD + "</body>").encode(),
-                                       "text/html; charset=utf-8")
-            if path == "/simulator/badge3d.js":
-                return self.send_bytes(BADGE.read_bytes(), "text/javascript")
-            if path == "/simulator/filesystem.json":
-                return self.send_bytes(json.dumps({"files": manifest()}).encode(), "application/json")
-            if path.startswith("/simulator/filesystem" + LAUNCH_DIR):
-                app = state.build.app_for(Path(path).stem)
-                if app is None:
-                    return self.send_error(HTTPStatus.NOT_FOUND)
-                code = f'import sys\nsys.path.insert(0, "/")\nlaunch("/system/apps/{app}")\n'
-                return self.send_bytes(code.encode(), "text/x-python")
-            if path.startswith("/simulator/filesystem/system/"):
-                return self.serve_system(path.removeprefix("/simulator/filesystem/system/"))
-            return super().do_GET()
-
-        def serve_system(self, rel: str):
-            target = state.files.get(rel)
-            try:
-                return self.send_bytes(target.read_bytes(), self.guess_type(str(target)))
-            except (AttributeError, OSError):  # not in the build, or gone since the last look
-                return self.send_error(HTTPStatus.NOT_FOUND)
-
-        def events(self):
-            q: queue.Queue[str] = queue.Queue()
-            with state.lock:
-                state.listeners.append(q)
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "text/event-stream")
-            self.end_headers()
-            try:
-                while True:
-                    try:
-                        url = q.get(timeout=15)
-                        self.wfile.write(f"data: {json.dumps({'url': url})}\n\n".encode())
-                    except queue.Empty:
-                        self.wfile.write(b": keep-alive\n\n")
-                    self.wfile.flush()
-            except (BrokenPipeError, ConnectionResetError):
-                pass
-            finally:
-                with state.lock:
-                    state.listeners.remove(q)
-
-    def manifest() -> dict[str, int]:
-        """The simulator's own firmware files (frozen modules, ROM fonts), with
-        its demo /system replaced by ours."""
-        files = {}
-        for p in sorted(sim_fs.rglob("*")):
-            rel = p.relative_to(sim_fs)
-            if p.is_file() and rel.parts[0] != "system" and not p.name.startswith("."):
-                files[f"/{rel.as_posix()}"] = p.stat().st_size
-        for rel, path in state.files.items():
-            try:
-                files[f"/system/{rel}"] = path.stat().st_size
-            except OSError:
-                pass
-        return files
-
-    return Handler
-
-
-def serve(port: int) -> None:
-    print("── starting the simulator server", flush=True)
-    assemble()
-    site = ensure_simulator()
-    state = State()
-    threading.Thread(target=watch, args=(state,), daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(site, state))
-    server.daemon_threads = True
-    print(f"Serving the simulator on http://127.0.0.1:{port}/current (reloads when system/ changes)",
-          flush=True)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-
-
-def select(target: str, port: int) -> None:
-    app = fresh_build().app_for(target)
-    query = urllib.parse.urlencode({"app": app or ""})
-    for _ in range(40):  # the server may still be starting
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/__select?{query}", timeout=2) as reply:
-                pages = reply.read().decode().partition("\n")[2]
-            url = f"http://127.0.0.1:{port}/current"
-            print(f"simulator: {app or 'badge OS (menu)'} at {url}")
-            if pages == "0":
-                # launch.json's serverReadyAction opens the URL on this line.
-                print(f"no simulator page open: opening {url}")
-            return
-        except (urllib.error.URLError, ConnectionError):
-            time.sleep(0.25)
-    sys.exit(f"no simulator on port {port}: start it with `uv run sim serve`")
+from tools.lib.simulator import headless, page
 
 
 def main() -> None:
-    common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--port", type=int, default=DEFAULT_PORT)
+    def port(p: argparse.ArgumentParser, default: int) -> argparse.ArgumentParser:
+        p.add_argument("--port", type=int, default=default)
+        return p
+
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("serve", parents=[common])
-    sel = sub.add_parser("select", parents=[common])
-    sel.add_argument("path", nargs="?", default="")
+    port(sub.add_parser("serve"), page.DEFAULT_PORT)
+    port(sub.add_parser("select"), page.DEFAULT_PORT).add_argument("path", nargs="?", default="")
+
+    agent = sub.add_parser("agent", help="the headless badge").add_subparsers(dest="verb", required=True)
+    st = port(agent.add_parser("start"), headless.DEFAULT_PORT)
+    st.add_argument("path", nargs="?", default="")
+    st.add_argument("--fresh", action="store_true", help="start with an empty /state")
+    st.add_argument("--slowdown", type=float, default=headless.SLOWDOWN,
+                    help=f"CPU slowdown to match the badge (default {headless.SLOWDOWN})")
+    shot = port(agent.add_parser("screenshot"), headless.DEFAULT_PORT)
+    shot.add_argument("-o", "--out", type=Path, default=headless.SCREENSHOT)
+    shot.add_argument("--after", type=int, default=0, metavar="MS", help="wait this long first")
+    shot.add_argument("--scale", type=int, default=4)
+    prs = port(agent.add_parser("press"), headless.DEFAULT_PORT)
+    prs.add_argument("buttons", nargs="+", choices=headless.BUTTONS)
+    prs.add_argument("--ms", type=int, default=150)
+    port(agent.add_parser("hold"), headless.DEFAULT_PORT).add_argument(
+        "buttons", nargs="*", choices=headless.BUTTONS)
+    port(agent.add_parser("log"), headless.DEFAULT_PORT).add_argument("--all", action="store_true")
+    port(agent.add_parser("status"), headless.DEFAULT_PORT)
+    port(agent.add_parser("stop"), headless.DEFAULT_PORT)
     args = parser.parse_args()
+
     if args.command == "serve":
-        serve(args.port)
+        page.serve(args.port)
+    elif args.command == "select":
+        page.select(args.path, args.port)
     else:
-        select(args.path, args.port)
+        {
+            "start": lambda: headless.start(args.path, args.fresh, args.slowdown, args.port),
+            "screenshot": lambda: headless.screenshot(args.out, args.after, args.scale, args.port),
+            "press": lambda: headless.press(args.buttons, args.ms, args.port),
+            "hold": lambda: headless.hold(args.buttons, args.port),
+            "log": lambda: headless.log(args.all, args.port),
+            "status": lambda: headless.status(args.port),
+            "stop": lambda: headless.stop(),
+        }[args.verb]()
 
 
 if __name__ == "__main__":

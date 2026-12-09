@@ -122,6 +122,10 @@ _Avoid_: DFU mode, bootloader mode, disk mode (that is the firmware's own USB dr
 The folder on the badge holding the menu, the stock apps and ours, and their files.
 _Avoid_: the drive, the badge's files
 
+**Simulator**:
+A simulated badge on this computer, running the Build. People use it as a web page; agents use the headless badge, the same simulator driven by commands with no browser.
+_Avoid_: emulator, agent-sim (for the headless badge)
+
 **Build**:
 The repo's copy of what /system should hold: Pimoroni's stock files with our apps and overlays added.
 _Avoid_: system/ (in prose), staging, image
@@ -158,5 +162,5 @@ _Avoid_: clash, dirty file
 - The **Selection** records the chosen **Identity**, **Look**, each identity's **Photo**, and the **Slideshow** setting.
 - The **Build** is put together from **Stock apps**, **Our apps** and **Overlays**.
 - A **Deploy**, **Pull** or **Clean** works out a **Sync plan** between the **Build** and the badge's **/system**, then carries it out.
-- Both simulators run the **Build**: the same files a **Deploy** puts on the badge.
+- The **Simulator** runs the **Build**: the same files a **Deploy** puts on the badge.
 - **Flash** changes the **Firmware**; a **Deploy** changes **/system**. Neither touches the other.
