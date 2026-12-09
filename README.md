@@ -13,23 +13,79 @@ Only our own work is in git:
 
 ## Setup
 
-Needs [uv](https://docs.astral.sh/uv/) and `git`. Works on macOS, Linux and Windows.
+You need a Tufty 2350 and a USB-C **data** cable. A charge-only cable powers the badge, but your computer won't see it.
 
-```sh
-git clone --recurse-submodules <this repo>
-uv run setup
-```
+There are two ways to set it up. The repo's tools do every step for you over USB, and update only what changed when you deploy again. If you'd rather not install them, you can do the same steps by hand with a file manager.
 
-`uv run setup` sets up this machine and then the badge, if one is plugged in: it flashes the pinned firmware if the badge needs it, then deploys. [docs/new-badge.md](docs/new-badge.md) walks through it. By hand, the machine part is:
+### With the repo's tools
+
+You need [git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/). uv installs the right Python by itself. This works on macOS, Linux and Windows.
+
+1. Clone the repo with its submodule:
+
+   ```sh
+   git clone --recurse-submodules https://github.com/ellisgeek/tufty2350-badge.git
+   cd tufty2350-badge
+   ```
+
+2. Plug the badge in and run:
+
+   ```sh
+   uv run setup
+   ```
+
+   The script installs the tools into `.venv/` and asks for your Wi-Fi details, region and time zone. Then it flashes firmware v3.1.1 if the badge needs it, and copies the apps onto the badge. It asks before it changes the badge. It skips steps that are already done, so you can run it again at any time. [docs/new-badge.md](docs/new-badge.md) explains each step and what to do if one fails.
+
+3. Make the badge show who you are. Copy `apps/badge/identities_example.py` to `apps/badge/identities.py` and edit it. Then run `uv run badge deploy`.
+
+4. Set the badge's clock with `uv run badge clock`. It uses the time zone and region in `secrets.py`.
+
+To set up only this computer (no badge), run `uv run setup --no-badge`. In VS Code, install the recommended extensions (ty, Ruff and Python) and reload the window. Pylance stays off, because it would check the code against CPython's standard library, not MicroPython's.
+
+### By hand, without the tools
+
+You need the repo's files and a file manager. You don't need git: on the repo page, use **Code → Download ZIP**. But the ZIP doesn't contain the submodule. Also download [Pimoroni's tufty2350 repo at v3.1.1](https://github.com/pimoroni/tufty2350/tree/v3.1.1) (Code → Download ZIP). In the steps below, `firmware/` means the `firmware/` folder of that download, or `upstream/tufty2350/firmware/` in a clone.
+
+**1. Flash the firmware.** Skip this step if the badge already runs v3.1.1.
+
+1. Download `tufty-v3.1.1-micropython.uf2` from the [v3.1.1 release](https://github.com/pimoroni/tufty2350/releases/tag/v3.1.1).
+2. Put the badge in its bootloader: on the back, hold **BOOT**, tap **RESET**, then release BOOT. A drive named **RP2350** appears.
+3. Copy the `.uf2` file onto the RP2350 drive. The badge flashes itself and restarts. This takes a few seconds.
+
+If the badge shows "System Error!" afterwards, its `/system` folder is damaged. Flash `tufty-v3.1.1-micropython-with-filesystem.uf2` instead, which also puts the stock apps back. Neither image erases app settings.
+
+**2. Open the badge as a USB drive.** Double-tap **RESET**, or open **Mass Storage** in the badge's menu. A drive named **TUFTY** appears. This drive is the badge's `/system` folder.
+
+**3. Copy the stock files.** Copy everything in `firmware/` onto the TUFTY drive, and replace what is there. You can leave out the apps that this repo removes: `apps/hydrate`, `apps/sense` and `apps/snarky_sciuridae`.
+
+**4. Copy this repo's apps.** Copy each folder in this repo's `apps/` onto the drive's `apps/` folder:
+
+- **`apps/badge`**: delete the stock `apps/badge` folder on the drive first, then copy this one. It replaces the stock badge app.
+- **`apps/menu`**: copy its files into the drive's `apps/menu` folder, and replace the stock `ui.py`. `apps/menu/sensors.py` is a symlink to `apps/badge/sensors.py`. If your file manager copies the link instead of the file, copy `apps/badge/sensors.py` into the drive's `apps/menu/` instead.
+
+**5. Make it yours.** On the drive:
+
+- Copy `apps/badge/identities_example.py` to `apps/badge/identities.py` and edit it.
+- Open `secrets.py` in the top folder of the drive, and fill in your Wi-Fi name and password, `REGION` and `TIMEZONE`. The clock and the ISS tracker need these.
+
+**6. Eject the TUFTY drive.** The badge restarts with the new files.
+
+**7. Set the clock.** Open the **Clock** app and press **B**. It connects to Wi-Fi and gets the time.
+
+macOS writes hidden files to the drive (`._*` files and a `.Trashes` folder). `uv run badge clean` removes them if you install the tools later.
+
+To update the badge later, do steps 2, 4 and 6 again with the folders that changed.
+
+### Developer setup by hand
+
+`uv run setup --no-badge` does these steps:
 
 ```sh
 git submodule update --init
 uv sync                          # ruff, ty, mpremote and the MicroPython stubs into .venv/
-uv run stubs typeshed   # build .typeshed/ (repeat after every uv sync)
+uv run stubs typeshed            # build .typeshed/ (repeat after every uv sync)
 cp upstream/tufty2350/firmware/secrets.py .  # then fill in your Wi-Fi details
 ```
-
-In VS Code, install the recommended extensions (ty, Ruff, Python) and reload the window. Pylance stays off: it would check against CPython's standard library, not MicroPython's.
 
 ## Day to day
 

@@ -87,9 +87,12 @@ Every tool runs as `uv run <tool>` on any system, for example `uv run badge depl
 
 **Windows: tools copy files into `system/` instead of linking them.** Windows only allows symlinks with Developer Mode on (Settings > System > For developers). Without it, `uv run assemble` copies your files and rebuilds `system/` after each edit. This works, but it is slower.
 
-## Things not yet checked on real hardware
+## Checked on real hardware
 
-- **The badge's USB ID** (`2e8a:1101`) comes from the firmware source. If no device has it, the tools accept a single Raspberry Pi device (vendor ID `2e8a`). With several candidates they stop and ask you to set `BADGE_PORT`, so they never pick a board at random.
-- **picotool picks the badge by serial number.** Before the reboot, `uv run firmware` reads the badge's USB serial number and passes it to picotool (`--ser`), so a second board in BOOTSEL mode is never flashed. This relies on the boot ROM reporting the same serial number as MicroPython (both use the chip's unique ID). If it doesn't, picotool won't find the badge, and the script copies the image onto the RP2350 drive instead.
+- **The badge's USB ID** is `2e8a:1101`, as the firmware source says. If no device has it, the tools accept a single Raspberry Pi device (vendor ID `2e8a`). With several candidates they stop and ask you to set `BADGE_PORT`, so they never pick a board at random.
+- **picotool picks the badge by serial number.** Before the reboot, `uv run firmware` reads the badge's USB serial number and passes it to picotool (`--ser`), so a second board in BOOTSEL mode is never flashed. The boot ROM reports the same chip ID as MicroPython, but in uppercase hex, and picotool compares case-sensitively. So the tools pass it uppercased.
+
+## Not yet checked on real hardware
+
 - **The badge tree's contract.** `uv run pytest -m badge` writes, reads, lists and removes files on the real badge, inside `/system/.badgesync-test/` only, and removes that folder at the end. It is the first thing to run when a badge is plugged in: it tests the remount and every file operation deploy and pull use.
 - **The read-write remount of `/system`** copies the flash layout from the firmware's `_boot_fat.py`. Before writing, it checks that the new mount has the same size as the old one, and stops if it doesn't.
