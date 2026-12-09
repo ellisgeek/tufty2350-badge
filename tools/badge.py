@@ -132,17 +132,19 @@ import os, sys
 os.chdir('/remote/apps/{app}')
 sys.path.insert(0, '/remote/apps/{app}')
 """
+    # Our apps are symlinks out of system/ into apps/, which mpremote's mount
+    # refuses (EPERM) unless it may follow links that leave the mounted folder.
     try:
         if not debug:
             print(f"==> running apps/{app} from system/ (Ctrl-C to stop, badge resets after)")
-            badgelink.mpremote("mount", ".", "exec", setup + f"launch('/remote/apps/{app}')\n", cwd=SYSTEM)
+            badgelink.mpremote("mount", "--unsafe-links", ".", "exec", setup + f"launch('/remote/apps/{app}')\n", cwd=SYSTEM)
             return
         # The firmware's fatal_error() shows the error on screen, waits for a
         # button and resets, which loses the app's state. Swap it for one that
         # prints the traceback and keeps the app's module (launch() unloads it
         # on the way out).
         print(f"==> debugging apps/{app} from system/ (Ctrl-C stops the app; on a crash you get a REPL)")
-        badgelink.mpremote("mount", ".", "exec", setup + f"""
+        badgelink.mpremote("mount", "--unsafe-links", ".", "exec", setup + f"""
 import builtins, badgeware
 
 class _Crashed(BaseException):
