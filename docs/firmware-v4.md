@@ -33,27 +33,27 @@ Sources: [tufty2350 v3.1.1...v4.0.0-ide.4](https://github.com/pimoroni/tufty2350
 | Area | Work |
 | --- | --- |
 | `apps/badge` | Delete the `APP_DIR` / `sys.path.insert` / `os.chdir` bootstrap. Nothing else. |
-| `upstream/tufty2350`, `tools/assemble` | Move the submodule to the v4 tag. The badge root becomes `apps/`, `assets/`, `secrets.py` with no `main.py`, so check what `firmware/` holds there and point `assemble` at it. Consider renaming `system/`. |
-| `tools/badge deploy`, `pull`, `clean` | They already work over serial. Root the badge tree (`BadgeTree` in `tools/badgesync.py`) at `/` instead of `/system`, and drop its `RW_SYSTEM` remount: v4's `/` is writable. Remove `disk`. |
-| `tools/firmware`, `tools/setup` | Pin the v4 images' SHA-256. Installing v4 over v3 erases the badge, so `flash` should say so before it asks. The "no `/system`" check that picks the `-with-filesystem` image needs to change. |
-| `tools/badge run` | The mounted paths are `/remote/apps/...` instead of `/remote/system/...`. Update the problem matcher in `.vscode/tasks.json` to match. |
-| `tools/badge clean` | Check what it removes. `/` now holds everything. |
-| `tools/on-badge/info.py` | Storage section: one 12 MB LittleFS. Drop the "root extras" shadowing warning, which assumes a separate `/system`. Show `ide_mode`. |
+| `upstream/tufty2350`, `uv run assemble` | Move the submodule to the v4 tag. The badge root becomes `apps/`, `assets/`, `secrets.py` with no `main.py`, so check what `firmware/` holds there and point `assemble` at it. Consider renaming `system/`. |
+| `uv run badge deploy`, `pull`, `clean` | They already work over serial. Root the badge tree (`BadgeTree` in `tools/lib/badgesync.py`) at `/` instead of `/system`, and drop its `RW_SYSTEM` remount: v4's `/` is writable. Remove `disk`. |
+| `uv run firmware`, `uv run setup` | Pin the v4 images' SHA-256. Installing v4 over v3 erases the badge, so `flash` should say so before it asks. The "no `/system`" check that picks the `-with-filesystem` image needs to change. |
+| `uv run badge run` | The mounted paths are `/remote/apps/...` instead of `/remote/system/...`. Update the problem matcher in `.vscode/tasks.json` to match. |
+| `uv run badge clean` | Check what it removes. `/` now holds everything. |
+| `tools/lib/on-badge/info.py` | Storage section: one 12 MB LittleFS. Drop the "root extras" shadowing warning, which assumes a separate `/system`. Show `ide_mode`. |
 | `tools/stubs.py` | Bump `TUFTY_TAG`. Read the PicoVector ref from `ci/micropython.sh`, which is now a branch. Teach the generator `Position` and the `pico3d` package. Drop `_msc` from the frozen list and add `ide`, `ide_display` and the badgeware-debug runtime if apps should see them. |
 | Hand-written stubs | Add `ide_mode` to `typings/__builtins__.pyi`. Add `FORMAT`, `set_async` and `deferred_clear` to `typings/st7789.pyi`. Change `disk_free`'s default in `typings/badgeware/__init__.pyi`. Update the `secrets.pyi` docstring. |
 | `pyproject.toml` | Match the MicroPython stubs pin to v4's MicroPython version. Update `leave_out` if the stock apps change. |
-| `tools/sim` | **Biggest unknown.** The pinned web simulator is for v3.1. v4 releases ship a `-simulator.zip` built by badgeware-debug's `tools/bundle.py`. Find out whether it can replace `.sim/web-simulator` and how it lays out files. |
+| `uv run sim` | **Biggest unknown.** The pinned web simulator is for v3.1. v4 releases ship a `-simulator.zip` built by badgeware-debug's `tools/bundle.py`. Find out whether it can replace `.sim/web-simulator` and how it lays out files. |
 | README, `.vscode/` | Update paths, the commands table and the debugging note. |
 
 Estimate: about half a day, mostly `tools/` and the stubs.
 
 ## Migration steps
 
-1. Back up the badge: `/state/*.json` and `/secrets.py` (`tools/badge pull`, or `mpremote cp`).
+1. Back up the badge: `/state/*.json` and `/secrets.py` (`uv run badge pull`, or `mpremote cp`).
 2. Flash `tufty-<version>-micropython-with-filesystem.uf2` from the [releases](https://github.com/pimoroni/tufty2350/releases). This wipes the badge.
-3. Make the repo changes above, then run `tools/check`.
+3. Make the repo changes above, then run `uv run check`.
 4. Deploy, then restore `/state` and `/secrets.py`.
-5. Check with `tools/badge info` and `mpremote exec "import sys; print(hasattr(sys, 'settrace'))"`.
+5. Check with `uv run badge info` and `mpremote exec "import sys; print(hasattr(sys, 'settrace'))"`.
 
 To go back to v3, flash the v3.1.1 `-with-filesystem` image, which also wipes the badge, and redeploy from a v3 commit of this repo.
 
@@ -61,4 +61,4 @@ To go back to v3, flash the v3.1.1 `-with-filesystem` image, which also wipes th
 
 - Is v4.0.0 final out? The preview was still changing every few days in November 2026.
 - Is there a VS Code extension in badgeware-debug now?
-- Does the v4 simulator bundle run under `tools/sim`?
+- Does the v4 simulator bundle run under `uv run sim`?

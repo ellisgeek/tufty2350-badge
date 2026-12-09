@@ -3,12 +3,12 @@
 from dataclasses import dataclass
 
 import pytest
-from tools import board as board_module
-from tools.board import BADGE_PID, BADGE_VID, Board, BoardError, Port, pick
+from tools.lib import badge as badge_module
+from tools.lib.badge import BADGE_PID, BADGE_VID, Badge, BadgeError, Port, pick
 
 
 @dataclass
-class FakeBadge:
+class FakeDevice:
     serial: str
     device: str
     version: str
@@ -18,7 +18,7 @@ class FakeBadge:
 
 
 class FakeConnection:
-    def __init__(self, badge: FakeBadge, usb: "FakeUsb"):
+    def __init__(self, badge: FakeDevice, usb: "FakeUsb"):
         self.badge, self.usb = badge, usb
 
     def exec(self, code, timeout=10, echo=False):  # noqa: ARG002 - the interface
@@ -40,7 +40,7 @@ class FakeConnection:
 class FakeUsb:
     settle = 0
 
-    def __init__(self, *badges: FakeBadge, comes_back: bool = True):
+    def __init__(self, *badges: FakeDevice, comes_back: bool = True):
         self.badges = list(badges)
         self.comes_back = comes_back
         self.log: list[tuple] = []
@@ -57,7 +57,7 @@ class FakeUsb:
 
     def load(self, image, serial):
         waiting = [b for b in self.badges if b.state == "bootsel" and serial in (None, b.serial)]
-        assert len(waiting) == 1, "loaded with no way to tell boards apart"
+        assert len(waiting) == 1, "loaded with no way to tell badges apart"
         badge = waiting[0]
         self.log.append(("load", serial))
         badge.version = image.read_text()
@@ -90,7 +90,7 @@ def test_pick_takes_the_one_raspberry_pi_device():
 
 def test_pick_refuses_to_guess_between_badges():
     ports = [Port("/dev/a", BADGE_VID, BADGE_PID), Port("/dev/b", BADGE_VID, BADGE_PID)]
-    with pytest.raises(BoardError, match="BADGE_PORT"):
+    with pytest.raises(BadgeError, match="BADGE_PORT"):
         pick(ports)
 
 
@@ -101,60 +101,60 @@ def test_pick_follows_the_override():
 
 
 def test_no_badge_is_none():
-    assert Board.find(FakeUsb()) is None
+    assert Badge.find(FakeUsb()) is None
     assert pick([Port("/dev/c", 0x1234, 1)]) is None
 
 
 # ── what it runs ──
 
 def test_firmware_reads_the_version_and_leaves_the_badge_reset():
-    usb = FakeUsb(FakeBadge("S1", "/dev/a", "v3.0.0"))
-    assert Board.find(usb).firmware().version == "v3.0.0"
+    usb = FakeUsb(FakeDevice("S1", "/dev/a", "v3.0.0"))
+    assert Badge.find(usb).firmware().version == "v3.0.0"
     assert usb.log == [("reset", "S1")]
 
 
-def test_firmware_that_does_not_answer_is_a_board_error():
-    usb = FakeUsb(FakeBadge("S1", "/dev/a", "v3.0.0", answers=False))
-    with pytest.raises(BoardError, match="couldn't read"):
-        Board.find(usb).firmware()
+def test_firmware_that_does_not_answer_is_a_badge_error():
+    usb = FakeUsb(FakeDevice("S1", "/dev/a", "v3.0.0", answers=False))
+    with pytest.raises(BadgeError, match="couldn't read"):
+        Badge.find(usb).firmware()
 
 
 # ── flashing ──
 
 def test_flash_follows_the_badge_through_the_bootloader(image):
-    usb = FakeUsb(FakeBadge("S1", "/dev/a", "v3.0.0", device_after_flash="/dev/a2"))
-    board = Board.find(usb)
-    after = board.flash(image, say=lambda _: None)
+    usb = FakeUsb(FakeDevice("S1", "/dev/a", "v3.0.0", device_after_flash="/dev/a2"))
+    badge = Badge.find(usb)
+    after = badge.flash(image, say=lambda _: None)
     assert after.version == "v3.1.1"
-    assert board.device == "/dev/a2"
+    assert badge.device == "/dev/a2"
     assert usb.log[:2] == [("bootloader", "S1"), ("load", "S1")]
 
 
 def test_flash_never_touches_the_other_badge(image, monkeypatch):
-    ours = FakeBadge("S1", "/dev/a", "v3.0.0", device_after_flash="/dev/c")
-    other = FakeBadge("S2", "/dev/b", "v2.0.0")
+    ours = FakeDevice("S1", "/dev/a", "v3.0.0", device_after_flash="/dev/c")
+    other = FakeDevice("S2", "/dev/b", "v2.0.0")
     usb = FakeUsb(ours, other)
     monkeypatch.setenv("BADGE_PORT", "/dev/a")
-    board = Board.find(usb)
+    badge = Badge.find(usb)
     monkeypatch.delenv("BADGE_PORT")   # the override names the old port; the serial still finds it
-    board.flash(image, say=lambda _: None)
-    assert board.device == "/dev/c"
+    badge.flash(image, say=lambda _: None)
+    assert badge.device == "/dev/c"
     assert (ours.version, other.version) == ("v3.1.1", "v2.0.0")
     assert ("load", "S1") in usb.log
 
 
 def test_flash_from_bootsel_skips_the_bootloader_step(image):
-    usb = FakeUsb(FakeBadge("S1", "/dev/a", "v3.0.0", state="bootsel"))
-    assert Board.find(usb) is None
-    board = Board.waiting_in_bootsel(usb)
-    with pytest.raises(BoardError, match="BOOTSEL"):
-        _ = board.device
-    assert board.flash(image, say=lambda _: None).version == "v3.1.1"
+    usb = FakeUsb(FakeDevice("S1", "/dev/a", "v3.0.0", state="bootsel"))
+    assert Badge.find(usb) is None
+    badge = Badge.waiting_in_bootsel(usb)
+    with pytest.raises(BadgeError, match="BOOTSEL"):
+        _ = badge.device
+    assert badge.flash(image, say=lambda _: None).version == "v3.1.1"
     assert usb.log[0] == ("load", None)
 
 
-def test_a_badge_that_does_not_come_back_is_a_board_error(image, monkeypatch):
-    monkeypatch.setattr(board_module, "RETURN_TIMEOUT", 0)
-    usb = FakeUsb(FakeBadge("S1", "/dev/a", "v3.0.0"), comes_back=False)
-    with pytest.raises(BoardError, match="didn't come back"):
-        Board.find(usb).flash(image, say=lambda _: None)
+def test_a_badge_that_does_not_come_back_is_a_badge_error(image, monkeypatch):
+    monkeypatch.setattr(badge_module, "RETURN_TIMEOUT", 0)
+    usb = FakeUsb(FakeDevice("S1", "/dev/a", "v3.0.0"), comes_back=False)
+    with pytest.raises(BadgeError, match="didn't come back"):
+        Badge.find(usb).flash(image, say=lambda _: None)

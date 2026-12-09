@@ -1,4 +1,4 @@
-# Runs ON the badge (MicroPython), via `tools/badge info`. Read-only: it reports
+# Runs ON the badge (MicroPython), via `uv run badge info`. Read-only: it reports
 # the badge's state and changes nothing.
 import gc
 import os

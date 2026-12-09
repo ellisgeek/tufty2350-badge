@@ -1,4 +1,4 @@
-# Runs ON the badge (MicroPython), via tools/badgesync.py. Read-only: lists
+# Runs ON the badge (MicroPython), via tools/lib/badgesync.py. Read-only: lists
 # everything under ROOT, one entry per line, paths relative to ROOT:
 #   D <path>            a folder
 #   F <hash> <path>     a file, hashed with ALGO (sha256 or crc32)

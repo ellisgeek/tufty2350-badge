@@ -6,7 +6,7 @@ Apps for a Pimoroni Badgeware Tufty 2350: chiefly the Badge app, which shows who
 
 **Badge**:
 The Tufty 2350 device itself.
-_Avoid_: the badge (meaning the app), Tufty (in prose; it's the product name)
+_Avoid_: the badge (meaning the app), Tufty (in prose; it's the product name), board, device
 
 **Badge app**:
 Our app that shows identities on the badge's screen, in place of Pimoroni's stock badge app.

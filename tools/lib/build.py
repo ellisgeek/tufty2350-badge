@@ -1,13 +1,12 @@
 """The build: system/, the badge's /system as this repo wants it.
-
-  uv run assemble           rebuild system/ if anything it's made from changed
-  uv run assemble --force   rebuild it anyway
+`uv run assemble` (tools/assemble.py) builds it; the other commands call
+assemble() or fresh_build() themselves.
 
 Besides building it, this module answers every question about the build, so
 no other tool walks system/ itself (see Build): which files are in it
 (belongs() is the one rule), which app a name or path means, and where a
 path really lives. Build is also the build's tree for deploy and pull
-(tools/badgesync.py).
+(tools/lib/badgesync.py).
 
 system/ isn't in git. It's Pimoroni's stock firmware files (the submodule at
 upstream/tufty2350, its firmware/ folder) with this repo's own files over the
@@ -41,7 +40,7 @@ from functools import cache
 from pathlib import Path
 
 from tools import ROOT, SYSTEM, settings
-from tools.badgesync import Listing, digest, is_junk
+from tools.lib.badgesync import Listing, digest, is_junk
 
 APPS = ROOT / "apps"
 SECRETS = ROOT / "secrets.py"
@@ -206,7 +205,7 @@ class Build:
             existing = existing.parent
         return existing.resolve() / path.relative_to(existing)
 
-    # ── the build as a tree, for deploy and pull (tools/badgesync.py) ──
+    # ── the build as a tree, for deploy and pull (tools/lib/badgesync.py) ──
 
     def listing(self, algorithm: str) -> Listing:
         files = {rel: digest(path.read_bytes(), algorithm) for rel, path in self.files().items()}
@@ -257,10 +256,3 @@ def fresh_build() -> Build:
     assemble(quiet=True)
     return Build()
 
-
-def main() -> None:
-    assemble(force="--force" in sys.argv, quiet="--quiet" in sys.argv)
-
-
-if __name__ == "__main__":
-    main()

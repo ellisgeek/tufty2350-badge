@@ -1,16 +1,16 @@
 """One badge, followed as it changes how it shows up on USB: a MicroPython
 serial port, then (to flash it) the RP2350's boot ROM, then a serial port
-again, perhaps under another name. A Board keeps the badge's identity, its
-port and its chip's serial number, so each step talks to the same board and
+again, perhaps under another name. A Badge keeps the badge's identity, its
+port and its chip's serial number, so each step talks to the same badge and
 never to another one plugged in next to it.
 
-    board = Board.find()          # None: no badge; BoardError: more than one
-    board.firmware().version      # what it runs
-    board.flash(image)            # bootloader, write, wait for this board, read it again
+    badge = Badge.find()          # None: no badge; BadgeError: more than one
+    badge.firmware().version      # what it runs
+    badge.flash(image)            # bootloader, write, wait for this badge, read it again
 
 Everything it needs from the machine goes through Usb. HostUsb is the real
 one (pyserial, mpremote, picotool, the boot ROM's drive); the tests use a
-fake. Not a command: tools/firmware, tools/badge and tools/setup import it.
+fake. The badge, firmware and setup commands use it.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ RETURN_TIMEOUT = 60     # seconds a flashed badge may take to come back on USB
 PROBE = "import sys, vfs\nprint(sys.version)\nprint(any(m == '/system' for _, m in vfs.mount()))"
 
 
-class BoardError(Exception):
+class BadgeError(Exception):
     """Something about the badge the user has to sort out; the message says what."""
 
 
@@ -56,7 +56,7 @@ class Firmware:
 
 
 class Connection(Protocol):
-    """An open serial session with the badge (badgelink.Badge)."""
+    """An open serial session with the badge (badgelink.SerialConnection)."""
 
     def exec(self, code: str, timeout: float | None = 10, echo: bool = False) -> str: ...
     def reset(self) -> None: ...        # these two hang up
@@ -65,7 +65,7 @@ class Connection(Protocol):
 
 
 class Usb(Protocol):
-    """What a Board needs from the machine it is plugged into."""
+    """What a Badge needs from the machine it is plugged into."""
 
     settle: float   # seconds from a port showing up to MicroPython answering on it
 
@@ -73,8 +73,8 @@ class Usb(Protocol):
     def connect(self, device: str, soft_reset: bool) -> Connection: ...
     def in_bootsel(self, serial: str | None) -> bool: ...
     def load(self, image: Path, serial: str | None) -> None:
-        """Write image to a board waiting in BOOTSEL (that one, if serial is
-        known). Raises BoardError if it can't."""
+        """Write image to a badge waiting in BOOTSEL (that one, if serial is
+        known). Raises BadgeError if it can't."""
         ...
 
 
@@ -82,7 +82,7 @@ def pick(ports: list[Port], override: str | None = None) -> Port | None:
     """The badge among these serial ports: the override ($BADGE_PORT) if set,
     else the one port with the badge's USB ID, else the one Raspberry Pi
     device. Never a guess between several: that could deploy to, or flash,
-    the wrong board."""
+    the wrong badge."""
     if override:
         return next((p for p in ports if p.device == override), Port(override))
     for candidates in ([p for p in ports if p.vid == BADGE_VID and p.pid == BADGE_PID],
@@ -90,7 +90,7 @@ def pick(ports: list[Port], override: str | None = None) -> Port | None:
         if len(candidates) == 1:
             return candidates[0]
         if candidates:
-            raise BoardError("more than one possible badge on USB: set BADGE_PORT to one of "
+            raise BadgeError("more than one possible badge on USB: set BADGE_PORT to one of "
                              + ", ".join(sorted(p.device for p in candidates)))
     return None
 
@@ -105,7 +105,7 @@ def wait_for(seconds: float, test) -> bool:
         time.sleep(0.5)
 
 
-class Board:
+class Badge:
     """One badge. port is None while it waits in BOOTSEL."""
 
     def __init__(self, port: Port | None, usb: Usb):
@@ -113,23 +113,23 @@ class Board:
         self.serial = port.serial if port else None
 
     @classmethod
-    def find(cls, usb: Usb | None = None) -> Board | None:
-        """The badge on a serial port, or None. BoardError if there is more
+    def find(cls, usb: Usb | None = None) -> Badge | None:
+        """The badge on a serial port, or None. BadgeError if there is more
         than one candidate."""
         usb = usb or HostUsb()
         port = pick(usb.serial_ports(), os.environ.get("BADGE_PORT"))
         return cls(port, usb) if port else None
 
     @classmethod
-    def waiting_in_bootsel(cls, usb: Usb | None = None) -> Board | None:
-        """A board already in BOOTSEL mode (no serial port to find it by)."""
+    def waiting_in_bootsel(cls, usb: Usb | None = None) -> Badge | None:
+        """A badge already in BOOTSEL mode (no serial port to find it by)."""
         usb = usb or HostUsb()
         return cls(None, usb) if usb.in_bootsel(None) else None
 
     @property
     def device(self) -> str:
         if self.port is None:
-            raise BoardError("the badge is in BOOTSEL mode: it has no serial port until it restarts")
+            raise BadgeError("the badge is in BOOTSEL mode: it has no serial port until it restarts")
         return self.port.device
 
     def connect(self, soft_reset: bool = True) -> Connection:
@@ -142,26 +142,26 @@ class Board:
             lines = connection.exec(PROBE).strip().splitlines()
         except Exception as e:   # mpremote's TransportError, without importing mpremote here
             connection.close()
-            raise BoardError(f"couldn't read the badge's firmware: {e}") from e
+            raise BadgeError(f"couldn't read the badge's firmware: {e}") from e
         connection.reset()
         return Firmware(lines[0].strip(), lines[-1].strip() == "True")
 
     def flash(self, image: Path, say=print) -> Firmware:
-        """Put this board into its bootloader, write image, wait for this
-        same board to come back, and return what it runs now."""
+        """Put this badge into its bootloader, write image, wait for this
+        same badge to come back, and return what it runs now."""
         if self.port is not None:
             say("==> rebooting the badge into its bootloader")
             self.connect(soft_reset=False).bootloader()
         self.usb.load(image, self.serial)
         say("==> waiting for the badge to restart")
         if not wait_for(RETURN_TIMEOUT, self._back):
-            raise BoardError("the badge didn't come back on USB: unplug it, plug it back in, "
-                             "and run tools/firmware")
+            raise BadgeError("the badge didn't come back on USB: unplug it, plug it back in, "
+                             "and run: uv run firmware")
         time.sleep(self.usb.settle)
         return self.firmware()
 
     def _back(self) -> bool:
-        """Is this board on a serial port again? By its serial number if
+        """Is this badge on a serial port again? By its serial number if
         known: its port's name may have changed, and another badge may be
         plugged in."""
         ports = self.usb.serial_ports()
@@ -178,10 +178,10 @@ class Board:
 
 def find_port() -> str | None:
     try:
-        board = Board.find()
-    except BoardError as e:
+        badge = Badge.find()
+    except BadgeError as e:
         sys.exit(str(e))
-    return board.device if board else None
+    return badge.device if badge else None
 
 
 def port() -> str:
@@ -202,8 +202,8 @@ class HostUsb:
         return [Port(p.device, p.vid, p.pid, p.serial_number) for p in list_ports.comports()]
 
     def connect(self, device: str, soft_reset: bool) -> Connection:
-        from tools.badgelink import Badge   # needs mpremote
-        return Badge(soft_reset=soft_reset, port=device)
+        from tools.lib.badgelink import SerialConnection   # needs mpremote
+        return SerialConnection(soft_reset=soft_reset, port=device)
 
     def in_bootsel(self, serial: str | None) -> bool:
         if find_boot_drive() is not None:
@@ -218,7 +218,7 @@ class HostUsb:
 
 
 def ser(serial: str | None) -> list[str]:
-    """picotool's option to pick one board by serial number."""
+    """picotool's option to pick one badge by serial number."""
     return ["--ser", serial] if serial else []
 
 
@@ -352,7 +352,7 @@ def flash_with_drive(image: Path) -> None:
               f"     {image}\n"
               "   If there is no drive: hold BOOT on the back of the badge, tap RESET, let go of BOOT.")
         if not wait_for(180, lambda: find_boot_drive(mount=True) is not None):
-            raise BoardError(f"gave up waiting for the {BOOT_LABEL} drive")
+            raise BadgeError(f"gave up waiting for the {BOOT_LABEL} drive")
     drive = find_boot_drive(mount=True)
     assert drive is not None
     print(f"==> copying {image.name} to {drive}")

@@ -124,14 +124,14 @@ def setup_machine() -> None:
 def setup_badge() -> None:
     # Imported here: mpremote and pyserial are only in the venv after uv sync.
     from tools import firmware
-    from tools.board import Board, BoardError
+    from tools.lib.badge import Badge, BadgeError
 
     step("looking for a badge on USB")
     try:
-        board = Board.find()
-    except BoardError as e:
+        badge = Badge.find()
+    except BadgeError as e:
         sys.exit(f"setup: {e}")
-    while not board:
+    while not badge:
         if not INTERACTIVE:
             print("No badge found. Plug it in and run: uv run setup --badge")
             return
@@ -139,13 +139,13 @@ def setup_badge() -> None:
         if answer.strip().lower().startswith("s"):
             print("Skipped. When the badge is plugged in, run: uv run setup --badge")
             return
-        board = Board.find()
-    print(f"found it at {board.device}")
+        badge = Badge.find()
+    print(f"found it at {badge.device}")
 
     step("firmware")
     try:
         firmware.flash(wipe="--wipe" in ARGS, yes=YES)
-    except BoardError as e:
+    except BadgeError as e:
         sys.exit(f"setup: {e}")
 
     step("deploying this repo's /system to the badge")

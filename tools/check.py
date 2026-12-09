@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Lint and type-check our apps the way the badge sees them.
 
-  tools/check            ruff + ty over every app in apps/
-  tools/check <app>...   only these apps (folder names under apps/)
+  uv run check           ruff + ty over every app in apps/
+  uv run check <app>...  only these apps (folder names under apps/)
 
 Only whole apps (with an __init__.py) are code to check; a folder that just
 adds files to a stock app (apps/gallery) is skipped. The stock apps are

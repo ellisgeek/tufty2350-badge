@@ -1,7 +1,7 @@
 """Deploy, pull and clean, planned and applied between in-memory trees."""
 
 import pytest
-from tools.badgesync import ConflictError, SyncError, apply, clean_plan, plan
+from tools.lib.badgesync import ConflictError, SyncError, apply, clean_plan, plan
 from memory_tree import MemoryTree
 
 BUILD = {

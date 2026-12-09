@@ -7,9 +7,9 @@ Only our own work is in git:
 - **`apps/`**: our apps. `apps/badge` replaces the stock badge app. Any other folder in `apps/` without an `__init__.py` adds files to the stock app of the same name (`apps/gallery/images/`, for example).
 - **`upstream/tufty2350`**: Pimoroni's [tufty2350](https://github.com/pimoroni/tufty2350) repo as a git submodule, checked out at the firmware's tag. Its `firmware/` folder is the stock `/system`: the launcher menu, the stock apps, `main.py`.
 - **`secrets.py`** at the top of the repo holds your Wi-Fi details. It is gitignored.
-- **Personal files** are gitignored too: who the badge says you are (`apps/badge/identities.py`), your photos and your gallery images. They're listed under `personal` in `pyproject.toml`. Without `identities.py` the badge shows the made-up people in `identities_example.py`; copy it to `identities.py` to make it yours. `tools/push-private` keeps a copy of this repo plus your personal files in a separate private repo (the `private` remote).
+- **Personal files** are gitignored too: who the badge says you are (`apps/badge/identities.py`), your photos and your gallery images. They're listed under `personal` in `pyproject.toml`. Without `identities.py` the badge shows the made-up people in `identities_example.py`; copy it to `identities.py` to make it yours. `uv run push-private` keeps a copy of this repo plus your personal files in a separate private repo (the `private` remote).
 
-`tools/assemble` builds `system/` from these: a copy of the stock `firmware/`, without the apps listed under `leave_out` in `pyproject.toml`, with symlinks to `apps/` and `secrets.py`. `system/` mirrors `/system` on the badge and is gitignored. The other tools run `assemble` for you, and it only rebuilds when something changed. Everything else (tools, stubs, editor config) stays on this machine.
+`uv run assemble` builds `system/` from these: a copy of the stock `firmware/`, without the apps listed under `leave_out` in `pyproject.toml`, with symlinks to `apps/` and `secrets.py`. `system/` mirrors `/system` on the badge and is gitignored. The other tools run `assemble` for you, and it only rebuilds when something changed. Everything else (tools, stubs, editor config) stays on this machine.
 
 ## Setup
 
@@ -37,24 +37,24 @@ Every command below is also a VS Code task (Cmd+Shift+P → Tasks: Run Task). "C
 
 | Command | What it does |
 | --- | --- |
-| `tools/sim serve` | Run the badge in Pimoroni's simulator (the one at [try.badgewa.re](https://try.badgewa.re)) at <http://127.0.0.1:8350/current>. Saving a file reloads it. |
-| `tools/sim select <file>` | Switch the simulator to that file's app, or to the menu for anything outside `apps/`. |
-| `tools/badge run <app>` | Run an app on the badge straight from this machine, without copying, with its output in the terminal. |
-| `tools/badge run --debug <app>` | The same, but a crash opens a REPL with the app's module loaded as `app`. |
-| `tools/badge deploy` | Copy what changed in `system/` (stock files plus `apps/`) onto the badge over USB serial, then reset it. `--delete` also removes files the repo doesn't have; `--dry-run` prints the sync plan and changes nothing. |
-| `tools/firmware` | Compare the badge's firmware with the release the submodule is pinned to. `tools/firmware flash` downloads, checks and flashes it, with picotool if it finds one (on PATH, or dropped into `tools/`, which git ignores). |
-| `tools/setup` | Set up a new machine and badge; see [docs/new-badge.md](docs/new-badge.md). |
-| `tools/badge info` | Firmware, storage, memory, battery, clock, settings and Wi-Fi state. |
-| `tools/check [app...]` | Lint `apps/` with ruff, then type-check it with ty. |
-| `tools/push-private` | Push `main` plus your personal files to the private repo. |
-| `tools/assemble [--force]` | Rebuild `system/`. Run it yourself after `git submodule update` if nothing else does. |
-| `tools/agent-sim` | A headless badge for coding agents: the simulator's MicroPython core under Node, no browser, driven by commands (screenshot, press, log). Separate from `tools/sim`. Agent instructions in `.claude/skills/agent-sim/`. |
+| `uv run sim serve` | Run the badge in Pimoroni's simulator (the one at [try.badgewa.re](https://try.badgewa.re)) at <http://127.0.0.1:8350/current>. Saving a file reloads it. |
+| `uv run sim select <file>` | Switch the simulator to that file's app, or to the menu for anything outside `apps/`. |
+| `uv run badge run <app>` | Run an app on the badge straight from this machine, without copying, with its output in the terminal. |
+| `uv run badge run --debug <app>` | The same, but a crash opens a REPL with the app's module loaded as `app`. |
+| `uv run badge deploy` | Copy what changed in `system/` (stock files plus `apps/`) onto the badge over USB serial, then reset it. `--delete` also removes files the repo doesn't have; `--dry-run` prints the sync plan and changes nothing. |
+| `uv run firmware` | Compare the badge's firmware with the release the submodule is pinned to. `uv run firmware flash` downloads, checks and flashes it, with picotool if it finds one (on PATH, or dropped into `tools/`, which git ignores). |
+| `uv run setup` | Set up a new machine and badge; see [docs/new-badge.md](docs/new-badge.md). |
+| `uv run badge info` | Firmware, storage, memory, battery, clock, settings and Wi-Fi state. |
+| `uv run check [app...]` | Lint `apps/` with ruff, then type-check it with ty. |
+| `uv run push-private` | Push `main` plus your personal files to the private repo. |
+| `uv run assemble [--force]` | Rebuild `system/`. Run it yourself after `git submodule update` if nothing else does. |
+| `uv run agent-sim` | A headless badge for coding agents: the simulator's MicroPython core under Node, no browser, driven by commands (screenshot, press, log). Separate from `uv run sim`. Agent instructions in `.claude/skills/agent-sim/`. |
 
-`tools/badge` with no arguments lists the rest: `pull`, `disk` (USB disk mode, for copying files by hand), `repl`, `reset`, `shutdown`, `clean`.
+`uv run badge` with no arguments lists the rest: `pull`, `disk` (USB disk mode, for copying files by hand), `repl`, `reset`, `shutdown`, `clean`.
 
-Every tool is also a uv command, the same on every OS: `uv run badge deploy`, `uv run sim serve`, `uv run setup`. On macOS and Linux, `tools/<command>` runs the same thing from anywhere. The tools are one Python package, `tools/`, so they import each other and their tests import them (`tests/tools/`). The tools talk to the badge with mpremote's own Python code (`tools/badgelink.py`), so nothing depends on how the OS mounts drives.
+Every tool is a uv command, the same on every OS. Run them from inside the repo. The tools are one Python package: a module per command in `tools/`, and what they share in `tools/lib/`. So they import each other, and their tests import them (`tests/tools/`). The tools talk to the badge with mpremote's own Python code (`tools/lib/badgelink.py`), so nothing depends on how the OS mounts drives.
 
-The tools have tests too: `tests/tools/` checks deploy, pull and clean (`tools/badgesync.py`) against an in-memory badge. `uv run pytest -m badge` runs the same checks against a real badge on USB, inside `/system/.badgesync-test/` only.
+The tools have tests too: `tests/tools/` checks deploy, pull and clean (`tools/lib/badgesync.py`) against an in-memory badge. `uv run pytest -m badge` runs the same checks against a real badge on USB, inside `/system/.badgesync-test/` only.
 
 Parts of an app that don't touch the badge can be tested under plain Python. Tests are in `tests/<app>/`, with a `conftest.py` that puts the app's folder on the path; run them all with `uv run pytest`, or one app's with `uv run pytest tests/<app>`.
 
@@ -74,13 +74,13 @@ To move to a new firmware release:
 2. Pin the matching MicroPython stubs version in `pyproject.toml`, then run `uv run stubs typeshed`.
 3. Check the hand-written stubs against the new `modules/common/badgeware/`.
 4. Move the submodule: `git -C upstream/tufty2350 fetch --tags && git -C upstream/tufty2350 checkout <tag>`, then commit `upstream/tufty2350`.
-5. Pin the new images' SHA-256 under `[tool.badgeware.firmware.sha256]` in `pyproject.toml` (the comment there has the command), then run `tools/firmware flash`.
+5. Pin the new images' SHA-256 under `[tool.badgeware.firmware.sha256]` in `pyproject.toml` (the comment there has the command), then run `uv run firmware flash`.
 
-On the badge, an app's folder is on `sys.path` while it runs, so `import ui` finds that app's own `ui.py`. `pyproject.toml` lists our app folders as import roots for the editor, and `tools/check` checks each app separately.
+On the badge, an app's folder is on `sys.path` while it runs, so `import ui` finds that app's own `ui.py`. `pyproject.toml` lists our app folders as import roots for the editor, and `uv run check` checks each app separately.
 
 ## Badge notes
 
-- **`/system` is read-only to MicroPython.** Boot mounts it that way so the badge and a computer in USB disk mode never write it at the same time. `tools/badge deploy`, `pull` and `clean` remount it read-write for their serial session (`RW_SYSTEM` in `tools/badgesync.py`, ADR 0003); the reset afterwards puts it back.
-- **`/` is a separate 1 MB internal filesystem.** It holds `/state` (app settings), and reflashing doesn't erase it. Keep everything else off it: the menu puts `/` first on `sys.path`, so a stray file there shadows the firmware's own module of the same name. A leftover `/secrets.py` once crashed the clock that way. `tools/badge info` flags anything unexpected under "root extras".
+- **`/system` is read-only to MicroPython.** Boot mounts it that way so the badge and a computer in USB disk mode never write it at the same time. `uv run badge deploy`, `pull` and `clean` remount it read-write for their serial session (`RW_SYSTEM` in `tools/lib/badgesync.py`, ADR 0003); the reset afterwards puts it back.
+- **`/` is a separate 1 MB internal filesystem.** It holds `/state` (app settings), and reflashing doesn't erase it. Keep everything else off it: the menu puts `/` first on `sys.path`, so a stray file there shadows the firmware's own module of the same name. A leftover `/secrets.py` once crashed the clock that way. `uv run badge info` flags anything unexpected under "root extras".
 - **`secrets.py`** holds the Wi-Fi details, region and timezone that the clock and ISS tracker need.
-- **The simulator** is downloaded once into `.sim/` at a pinned commit, matching the v3.1 firmware. `tools/sim` serves its own page, `tools/simulator/page.html`, in place of the simulator's: a flat badge (`tools/simulator/badge.js`: screen, buttons, case lights) over its console. No editor, Files panel or 3D view.
+- **The simulator** is downloaded once into `.sim/` at a pinned commit, matching the v3.1 firmware. `uv run sim` serves its own page, `tools/lib/simulator/page.html`, in place of the simulator's: a flat badge (`tools/lib/simulator/badge.js`: screen, buttons, case lights) over its console. No editor, Files panel or 3D view.

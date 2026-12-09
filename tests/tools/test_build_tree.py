@@ -1,12 +1,12 @@
-"""The build: a folder whose apps are links into the repo, as tools/assemble
+"""The build: a folder whose apps are links into the repo, as uv run assemble
 makes it. Checked in a throwaway git repo."""
 
 import os
 import subprocess
 
 import pytest
-from tools.badgesync import digest
-from tools.build import Build, belongs
+from tools.lib.badgesync import digest
+from tools.lib.build import Build, belongs
 
 
 def git(repo, *args):

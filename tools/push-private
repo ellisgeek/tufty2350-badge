@@ -1,3 +1,0 @@
-#!/bin/sh
-# Same as `uv run push-private` (see [project.scripts] in pyproject.toml), from anywhere.
-exec uv run --quiet --project "$(dirname "$0")/.." push-private "$@"

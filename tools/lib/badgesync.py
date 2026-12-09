@@ -6,11 +6,11 @@ badge, a pull from the badge to the build. apply() carries a plan out. The
 junk and ignore rules live here, so all three commands share them.
 
     with BadgeTree.open() as badge:
-        p = plan(build, badge, remove_junk=True)   # build: tools.build.Build
+        p = plan(build, badge, remove_junk=True)   # build: tools.lib.build.Build
         apply(p, build, badge, progress=...)
 
 See docs/adr/0006-badge-sync-plans-between-two-trees.md. Not a command:
-tools/badge uses it.
+The badge command (tools/badge.py) uses it.
 """
 
 import fnmatch
@@ -30,7 +30,7 @@ JUNK = (".DS_Store", "._*", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".
         "$RECYCLE.BIN", ".Trash-*")
 # Never copied, compared or deleted. .fseventsd/no_log and .metadata_never_index
 # stay on the badge: they stop macOS writing far bigger junk in disk mode.
-# .assembled is the build's stamp (tools/build.py), and only means something in the build.
+# .assembled is the build's stamp (tools/lib/build.py), and only means something in the build.
 IGNORED_ANYWHERE = ("__pycache__",)
 IGNORED_AT_ROOT = (".fseventsd", ".metadata_never_index", ".badge_probe", ".assembled")
 
@@ -272,8 +272,8 @@ class BadgeTree:
     def open(cls) -> Iterator["BadgeTree"]:
         """Connect (which interrupts what the badge runs) and always reset the
         badge at the end, even on failure (ADR 0006)."""
-        from tools.badgelink import Badge   # needs mpremote; planning and tests don't
-        badge = Badge()
+        from tools.lib.badgelink import SerialConnection   # needs mpremote; planning and tests don't
+        badge = SerialConnection()
         session = _Session(badge)
         try:
             crc_only = badge.exec(PROBE).strip() == "crc32"

@@ -85,7 +85,7 @@ Every tool runs as `uv run <tool>` on any system, for example `uv run badge depl
 
 **The badge shows "System Error!" or doesn't start.** `/system` is damaged. Run `uv run setup --badge --wipe`. This flashes the image that rewrites `/system`, then deploys again.
 
-**Windows: tools copy files into `system/` instead of linking them.** Windows only allows symlinks with Developer Mode on (Settings > System > For developers). Without it, `tools/assemble` copies your files and rebuilds `system/` after each edit. This works, but it is slower.
+**Windows: tools copy files into `system/` instead of linking them.** Windows only allows symlinks with Developer Mode on (Settings > System > For developers). Without it, `uv run assemble` copies your files and rebuilds `system/` after each edit. This works, but it is slower.
 
 ## Things not yet checked on real hardware
 

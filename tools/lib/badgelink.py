@@ -1,8 +1,8 @@
 """Talking to the badge over USB serial, with mpremote's own Python code
-(its SerialTransport) rather than its command line. Shared by tools/badge,
-tools/board and tools/badgesync, and the same on macOS, Linux and Windows:
-nothing here looks for a mounted drive. Which port is the badge's is
-tools/board's business.
+(its SerialTransport) rather than its command line. Used by
+tools/lib/badge.py, tools/lib/badgesync.py and the badge command, and the
+same on macOS, Linux and Windows: nothing here looks for a mounted drive.
+Which port is the badge's is tools/lib/badge.py's business.
 
 Not a command: the tools import it. mpremote and pyserial live in the
 project's venv, which `uv run` uses.
@@ -12,8 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tools.board import find_port
-from tools.board import port as badge_port
+from tools.lib.badge import find_port
+from tools.lib.badge import port as badge_port
 
 try:
     from mpremote.transport import TransportError, TransportExecError
@@ -23,15 +23,15 @@ except ImportError:
 
 __all__ = ["TransportError", "TransportExecError"]
 
-class Badge:
+class SerialConnection:
     """One serial connection to the badge, in the raw REPL.
 
-        with Badge() as b:
+        with SerialConnection() as b:
             print(b.exec("print(1)"))
 
     Opening it interrupts whatever the badge was running and soft-resets it
     (pass soft_reset=False to skip that). port: the badge's serial port, if
-    the caller already knows it (tools/board finds it otherwise).
+    the caller already knows it (tools/lib/badge.py finds it otherwise).
     """
 
     def __init__(self, soft_reset: bool = True, port: str | None = None):
@@ -41,7 +41,7 @@ class Badge:
         except TransportError as e:
             sys.exit(f"couldn't talk to the badge: {e}")
 
-    def __enter__(self) -> "Badge":
+    def __enter__(self) -> "SerialConnection":
         return self
 
     def __exit__(self, *_exc) -> None:
@@ -94,7 +94,7 @@ def mpremote(*args: str, cwd: Path | None = None) -> int:
 def reset_quietly() -> None:
     if find_port():
         try:
-            Badge(soft_reset=False).reset()
+            SerialConnection(soft_reset=False).reset()
         except SystemExit:
             pass
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Put the badge on the firmware this repo is built for.
 
-  tools/firmware                  compare the badge's firmware with the pinned release
-  tools/firmware flash [--wipe] [--force] [--yes]
+  uv run firmware                 compare the badge's firmware with the pinned release
+  uv run firmware flash [--wipe] [--force] [--yes]
                                   download, check and flash the pinned release. Does
                                   nothing if the badge already runs it (--force: flash
                                   anyway). --wipe: the -with-filesystem image, which
                                   also resets /system to the stock apps
-  tools/firmware download [--wipe]
+  uv run firmware download [--wipe]
                                   just download and check the image (into .firmware/)
 
 The pinned release is the tag the upstream/tufty2350 submodule is checked out
@@ -15,9 +15,7 @@ at. Each image's SHA-256 is pinned in pyproject.toml ([tool.badgeware.firmware])
 and a download that doesn't match is thrown away.
 
 Neither image touches the badge's internal / filesystem, so /state (app
-settings) survives. After --wipe, run `tools/badge deploy --delete`.
-
-Run it as `uv run firmware <command>` (on macOS and Linux, tools/firmware works too).
+settings) survives. After --wipe, run `uv run badge deploy --delete`.
 """
 
 import hashlib
@@ -29,8 +27,8 @@ import urllib.request
 from pathlib import Path
 
 from tools import ROOT, settings
-from tools.badgelink import ask
-from tools.board import Board, BoardError, Firmware
+from tools.lib.badge import Badge, BadgeError, Firmware
+from tools.lib.badgelink import ask
 
 CACHE = ROOT / ".firmware"
 
@@ -99,11 +97,11 @@ def matches(firmware: Firmware, image: Path) -> bool:
 
 def flash(wipe: bool = False, force: bool = False, yes: bool = False) -> None:
     tag = pinned_tag()
-    board = Board.find() or Board.waiting_in_bootsel()
-    if board is None:
+    badge = Badge.find() or Badge.waiting_in_bootsel()
+    if badge is None:
         sys.exit("no badge found: plug it in with a data cable, or put it in BOOTSEL mode "
                  "(hold BOOT, tap RESET)")
-    running = board.firmware() if board.port else None
+    running = badge.firmware() if badge.port else None
 
     if running and not running.has_system and not wipe:
         print("==> the badge has no /system (another firmware layout, like v4), so this flashes\n"
@@ -120,7 +118,7 @@ def flash(wipe: bool = False, force: bool = False, yes: bool = False) -> None:
     if not ask(f"Flash {tag} onto the badge?", assume_yes=yes):
         sys.exit("not flashing")
 
-    after = board.flash(image)
+    after = badge.flash(image)
     if not matches(after, image):
         sys.exit(f"the badge restarted, but doesn't report {tag}: {after.version}")
     print(f"==> the badge runs {tag}")
@@ -128,17 +126,17 @@ def flash(wipe: bool = False, force: bool = False, yes: bool = False) -> None:
 
 def status() -> None:
     tag = pinned_tag()
-    board = Board.find()
-    if board is None:
+    badge = Badge.find()
+    if badge is None:
         sys.exit(f"pinned: {tag}. No badge on USB to compare with.")
-    running = board.firmware()
+    running = badge.firmware()
     image = download(tag, False)
     print(f"pinned: {tag}")
     print(f"badge:  {running.version}" + ("" if running.has_system else "  (no /system)"))
     if matches(running, image):
         print(f"==> the badge runs {tag}")
     else:
-        print("==> the badge runs something else: tools/firmware flash")
+        print("==> the badge runs something else: uv run firmware flash")
         sys.exit(1)
 
 
@@ -154,7 +152,7 @@ def main() -> None:
             print(__doc__.split("\n\n", 1)[1].strip("\n"))
             sys.exit(1)
         commands[command]()
-    except BoardError as e:
+    except BadgeError as e:
         sys.exit(str(e))
     except KeyboardInterrupt:
         sys.exit(130)

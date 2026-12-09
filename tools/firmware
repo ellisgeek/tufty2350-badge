@@ -1,3 +1,0 @@
-#!/bin/sh
-# Same as `uv run firmware` (see [project.scripts] in pyproject.toml), from anywhere.
-exec uv run --quiet --project "$(dirname "$0")/.." firmware "$@"

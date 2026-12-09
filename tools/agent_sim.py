@@ -1,24 +1,25 @@
 #!/usr/bin/env python3
 """A headless badge for agents: the simulator's MicroPython core under Node,
-with no browser and no page. Separate from tools/sim (the simulator page for
+with no browser and no page. Separate from `uv run sim` (the simulator page for
 people); the two can run at the same time.
 
-  tools/agent-sim start [path] [--fresh] [--slowdown K]
+  uv run agent-sim start [path] [--fresh] [--slowdown K]
                                            (re)start on an app: a file or folder
                                            under apps/<app>/, or nothing
                                            for the menu. --fresh forgets /state.
                                            --slowdown: see SLOWDOWN below.
-  tools/agent-sim screenshot [-o F] [--after MS] [--scale N]
+  uv run agent-sim screenshot [-o F] [--after MS] [--scale N]
                                            save the screen as a PNG (default
                                            .sim/agent/screen.png) and print its path
-  tools/agent-sim press <btn>... [--ms N]  hold buttons together for N ms (default
+  uv run agent-sim press <btn>... [--ms N]
+                                           hold buttons together for N ms (default
                                            150): a b c up down home
-  tools/agent-sim hold [btn...]            hold buttons until the next hold; none = let go
-  tools/agent-sim log [--all]              console output since the last `log` (or all)
-  tools/agent-sim status                   app, frames, fps, held buttons, crash
-  tools/agent-sim stop
+  uv run agent-sim hold [btn...]           hold buttons until the next hold; none = let go
+  uv run agent-sim log [--all]             console output since the last `log` (or all)
+  uv run agent-sim status                  app, frames, fps, held buttons, crash
+  uv run agent-sim stop
 
-The runner (tools/simulator/agent-runner.mjs) keeps running in the background
+The runner (tools/lib/simulator/agent-runner.mjs) keeps running in the background
 between commands. It doesn't reload on save: run `start` again after an edit.
 /state is kept in .sim/agent/state/ across restarts, like the badge's flash.
 Instructions for agents: .claude/skills/agent-sim/SKILL.md.
@@ -40,7 +41,7 @@ import urllib.request
 from pathlib import Path
 
 from tools import ROOT, sim
-from tools.build import fresh_build
+from tools.lib.build import fresh_build
 
 AGENT_DIR = ROOT / ".sim" / "agent"
 STATE_DIR = AGENT_DIR / "state"
@@ -49,7 +50,7 @@ CURSOR_FILE = AGENT_DIR / "log.cursor"
 RUNNER_LOG = AGENT_DIR / "runner.log"
 FILES_FILE = AGENT_DIR / "files.json"  # the build, for the runner
 SCREENSHOT = AGENT_DIR / "screen.png"
-RUNNER = ROOT / "tools" / "simulator" / "agent-runner.mjs"
+RUNNER = ROOT / "tools" / "lib" / "simulator" / "agent-runner.mjs"
 BUTTONS = ("a", "b", "c", "up", "down", "home")
 DEFAULT_PORT = 8351
 # How many times slower than this machine the badge's CPU runs MicroPython: the
@@ -77,7 +78,7 @@ def call(path: str, port: int, method: str = "GET", timeout: float = 30) -> byte
             pass
         sys.exit(f"agent-sim: {detail or err.reason}")
     except (urllib.error.URLError, ConnectionError):
-        sys.exit("agent-sim: not running: start it with `tools/agent-sim start <app>`")
+        sys.exit("agent-sim: not running: start it with `uv run agent-sim start <app>`")
 
 
 def stop(quiet: bool = False) -> None:

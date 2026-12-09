@@ -2,53 +2,53 @@
 """Dev helper for the Pimoroni Tufty 2350 (Badgeware), over USB serial.
 
 /system on the badge is a FAT volume that MicroPython mounts read-only. deploy,
-pull and clean plan and apply their changes with tools/badgesync.py, which
+pull and clean plan and apply their changes with tools/lib/badgesync.py, which
 remounts it read-write for the session and copies only files whose hashes
 differ (docs/adr/0003, 0006).
 No USB disk mode and no mounted drive, so this works the same on macOS,
 Linux and Windows.
 
-system/ mirrors /system on the badge. It isn't in git: tools/assemble builds it
+system/ mirrors /system on the badge. It isn't in git: `uv run assemble` builds it
 from the upstream firmware (upstream/tufty2350) with our apps/ linked in, and
 deploy and run rebuild it first.
 
-  tools/badge deploy [--delete] [--dry-run]
+  uv run badge deploy [--delete] [--dry-run]
                                  copy what changed in system/ to the badge, then reset
                                  it. --delete also removes files the repo doesn't have.
                                  --dry-run: print the sync plan and change nothing
-  tools/badge pull [--delete] [--force] [--dry-run]
+  uv run badge pull [--delete] [--force] [--dry-run]
                                  copy what changed on the badge into system/: changes to
                                  our apps land in apps/ (refuses to overwrite local
                                  changes git can't restore without --force); changes to
                                  stock files are lost on the next assemble
-  tools/badge run [--debug] <app|path>
+  uv run badge run [--debug] <app|path>
                                  run an app straight from system/ (no copy), with its
                                  output here. --debug: on a crash, open a REPL with the
                                  app's module as `app` instead of resetting
-  tools/badge clean [--dry-run]  remove junk (._*, .DS_Store, .Trashes...) that disk
+  uv run badge clean [--dry-run]  remove junk (._*, .DS_Store, .Trashes...) that disk
                                  mode left on the badge; deploy does this too
-  tools/badge disk               switch the badge to USB disk mode, for copying files by
+  uv run badge disk              switch the badge to USB disk mode, for copying files by
                                  hand. Eject the drive to reboot it
-  tools/badge info               firmware, storage, memory, battery, clock, settings and
+  uv run badge info              firmware, storage, memory, battery, clock, settings and
                                  Wi-Fi state (read-only; badge resets after)
-  tools/badge repl               attach to the badge's REPL / console output
-  tools/badge reset              hard-reset the badge
-  tools/badge shutdown [--ship]  power the badge off: A, B, C, Up or Down wakes it.
+  uv run badge repl              attach to the badge's REPL / console output
+  uv run badge reset             hard-reset the badge
+  uv run badge shutdown [--ship]  power the badge off: A, B, C, Up or Down wakes it.
                                  --ship: shipping mode, only the reset button wakes it
-
-Run it as `uv run badge <command>` (on macOS and Linux, tools/badge works too).
 Env: BADGE_PORT (default: the one USB serial device that looks like a badge;
      with more than one, the tools stop and ask you to set this)
 """
 
 import sys
 
-from tools import ROOT, SYSTEM, badgelink, board
-from tools.badgelink import Badge, TransportError
-from tools.badgesync import BadgeTree, ConflictError, SyncError, SyncPlan, Tree, apply, clean_plan, plan
-from tools.build import fresh_build
+from tools import ROOT, SYSTEM
+from tools.lib import badgelink
+from tools.lib.badge import find_port
+from tools.lib.badgelink import SerialConnection, TransportError
+from tools.lib.badgesync import BadgeTree, ConflictError, SyncError, SyncPlan, Tree, apply, clean_plan, plan
+from tools.lib.build import fresh_build
 
-ON_BADGE = ROOT / "tools" / "on-badge"
+ON_BADGE = ROOT / "tools" / "lib" / "on-badge"
 
 
 def options(args: list[str], allowed: set[str]) -> set[str]:
@@ -172,7 +172,7 @@ except _Crashed:
 
 
 def cmd_info() -> None:
-    with Badge() as badge:
+    with SerialConnection() as badge:
         try:
             badge.exec((ON_BADGE / "info.py").read_bytes(), timeout=None, echo=True)
         finally:
@@ -188,16 +188,16 @@ def cmd_shutdown(args: list[str]) -> None:
     if args == ["--ship"]:
         call, wake = "powman.shipping_mode()", "press the reset button to wake it"
     elif args:
-        sys.exit("usage: tools/badge shutdown [--ship]")
-    if not board.find_port():
+        sys.exit("usage: uv run badge shutdown [--ship]")
+    if not find_port():
         sys.exit(f"no badge on USB: it may already be off ({wake}), or unplugged")
-    Badge(soft_reset=False).no_follow(f"import powman; {call}")
+    SerialConnection(soft_reset=False).no_follow(f"import powman; {call}")
     print(f"==> badge powered off ({wake})")
 
 
 def cmd_disk() -> None:
     # _msc never returns: it serves the flash as a USB drive until the host ejects it.
-    Badge(soft_reset=False).no_follow("import _msc")
+    SerialConnection(soft_reset=False).no_follow("import _msc")
     print("==> the badge is now a USB drive (TUFTY). Eject it from your computer to reboot the badge.")
 
 
@@ -212,7 +212,7 @@ def main() -> None:
             "disk": cmd_disk,
             "info": cmd_info,
             "repl": lambda: sys.exit(badgelink.mpremote("repl")),
-            "reset": lambda: Badge(soft_reset=False).reset(),
+            "reset": lambda: SerialConnection(soft_reset=False).reset(),
             "shutdown": lambda: cmd_shutdown(args),
         }
         if command not in commands:

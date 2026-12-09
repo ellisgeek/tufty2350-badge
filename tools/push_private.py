@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Push main plus your personal files to the private repo.
 
-  tools/push-private [--dry-run]
+  uv run push-private [--dry-run]
 
 The personal files (`personal` under [tool.badgeware] in pyproject.toml:
 your identities and photos) are gitignored, so the public repo never sees

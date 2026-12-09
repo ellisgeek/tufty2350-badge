@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Run system/ in Pimoroni's Badgeware simulator (the one at try.badgewa.re).
 
-  tools/sim serve [--port N]   serve the simulator at http://127.0.0.1:8350/
-  tools/sim select <path>      show an app: a file or folder under apps/<app>/ (or
+  uv run sim serve [--port N]  serve the simulator at http://127.0.0.1:8350/
+  uv run sim select <path>     show an app: a file or folder under apps/<app>/ (or
                                system/apps/<app>/), or anything else for the badge OS (menu)
 
 The simulator is a static site with MicroPython compiled to WebAssembly; it
 lazy-loads the badge's files over HTTP. This server hands it system/ (built by
-tools/build.py from the stock firmware and apps/) in place of the copy it
+uv run assemble from the stock firmware and apps/) in place of the copy it
 ships, so it runs your apps, not the demo ones. Saving any file in apps/
 reloads the page and re-runs what was showing; adding or removing one
 rebuilds system/ first.
@@ -17,9 +17,9 @@ the page, so VS Code's problem matcher can turn tracebacks into problems.
 
 The simulator is fetched once into .sim/ at the commit pinned below (it tracks
 the v3.1 firmware, matching typings/). Its page is replaced by
-tools/simulator/page.html and its 3D badge by tools/simulator/badge.js: a flat
-badge (screen, buttons, case lights) over the console. Click the buttons, or use the arrow keys, A/B/C
-and space. The console's Home button goes back to BadgeOS.
+tools/lib/simulator/page.html and its 3D badge by tools/lib/simulator/badge.js:
+a flat badge (screen, buttons, case lights) over the console. Click the
+buttons, or use the arrow keys, A/B/C and space. The console's Home button goes back to BadgeOS.
 """
 
 from __future__ import annotations
@@ -39,15 +39,15 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from tools import ROOT
-from tools.build import assemble, fresh_build
+from tools.lib.build import assemble, fresh_build
 
 SIM_DIR = ROOT / ".sim"
 SIM_REPO = "https://github.com/pimoroni/badgeware-web-simulator"
 SIM_COMMIT = "eb3b3fbf27e6e61635aef5de11ab17e6303e8c20"
 DEFAULT_PORT = 8350
 LAUNCH_DIR = "/system/.launch/"  # virtual: a stub per app that launch()es it
-PAGE = Path(__file__).resolve().parent / "simulator" / "page.html"
-BADGE = Path(__file__).resolve().parent / "simulator" / "badge.js"  # served in place of the 3D badge
+PAGE = Path(__file__).resolve().parent / "lib" / "simulator" / "page.html"
+BADGE = Path(__file__).resolve().parent / "lib" / "simulator" / "badge.js"  # served in place of the 3D badge
 
 # Added to the simulator's page: follow the server's lead (reload on save,
 # switch to the selected app), and echo the console output back to the server.
@@ -295,7 +295,7 @@ def select(target: str, port: int) -> None:
             return
         except (urllib.error.URLError, ConnectionError):
             time.sleep(0.25)
-    sys.exit(f"no simulator on port {port}: start it with `tools/sim serve`")
+    sys.exit(f"no simulator on port {port}: start it with `uv run sim serve`")
 
 
 def main() -> None:

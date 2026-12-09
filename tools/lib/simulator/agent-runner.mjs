@@ -1,6 +1,6 @@
 /* Headless badge for agents: the simulator's MicroPython core under Node, with
-   no browser. Started and driven by tools/agent-sim; see that script and
-   .claude/skills/agent-sim/SKILL.md. Separate from tools/sim, which is the
+   no browser. Started and driven by tools/agent_sim.py; see that and
+   .claude/skills/agent-sim/SKILL.md. Separate from tools/sim.py, which is the
    human-facing simulator page.
 
    It loads the same Emscripten build of MicroPython the web simulator runs

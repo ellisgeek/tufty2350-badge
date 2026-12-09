@@ -8,13 +8,12 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []
 
-# The dev tools (tools/), as commands: `uv run badge deploy` on any OS. On
-# macOS and Linux, tools/<command> runs the same thing.
+# The dev tools (tools/), as commands: `uv run badge deploy` on any OS.
 [project.scripts]
 badge = "tools.badge:main"
 firmware = "tools.firmware:main"
 setup = "tools.setup:main"
-assemble = "tools.build:main"
+assemble = "tools.assemble:main"
 sim = "tools.sim:main"
 agent-sim = "tools.agent_sim:main"
 check = "tools.check:main"
@@ -37,7 +36,7 @@ dev = [
     "micropython-rp2-rpi_pico2_w-stubs==1.29.0.post1",
     # Pimoroni's C drivers: breakout_*, pcf85063a, pimoroni_i2c...
     "pimoroni-pico-stubs==1.21.0",
-    # Talks to the badge over USB serial. tools/badgelink.py uses its
+    # Talks to the badge over USB serial. tools/lib/badgelink.py uses its
     # transport classes directly, which aren't a stable API: pinned.
     "mpremote==1.29.0",
     "pytest>=9.2.0",
@@ -51,7 +50,7 @@ dev = [
 override-dependencies = ["micropython-rp2-rpi_pico_w-stubs; sys_platform == 'never'"]
 
 # ── badge filesystem ─────────────────────────────────────────────────────────
-# tools/assemble builds system/ (the badge's /system) from Pimoroni's stock
+# uv run assemble builds system/ (the badge's /system) from Pimoroni's stock
 # firmware files with apps/ and secrets.py over the top.
 [tool.badgeware]
 upstream = "upstream/tufty2350"   # submodule; its firmware/ folder is the stock /system
@@ -63,7 +62,7 @@ leave_out = [
     "apps/gallery/images/duck.png",
 ]
 # your own files: gitignored here, pushed to the private repo by
-# tools/push-private (keep .gitignore in step)
+# uv run push-private (keep .gitignore in step)
 personal = [
     "apps/badge/identities.py",
     "apps/badge/avatar*.png",
@@ -71,7 +70,7 @@ personal = [
     "apps/gallery",
 ]
 
-# Firmware images for the submodule's tag: tools/firmware checks a download
+# Firmware images for the submodule's tag: uv run firmware checks a download
 # against these before flashing it. When you move the submodule, add the new
 # tag's hashes:
 #   gh release view <tag> -R pimoroni/tufty2350 --json assets -q '.assets[] | "\(.name) \(.digest)"'
@@ -108,7 +107,7 @@ extra-paths = ["typings", "typings/firmware"]
 # On the badge, an app's own folder is on sys.path while it runs, so `import ui`
 # finds the app's ui.py. Mirror that for apps with local modules. When two apps
 # share a module name (ui.py) the first root listed wins here, so
-# tools/check runs ty once per app to get those right.
+# uv run check runs ty once per app to get those right.
 root = [
     "apps/badge",
 ]
