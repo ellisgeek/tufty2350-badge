@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Dev helper for the Pimoroni Tufty 2350 (Badgeware), over USB serial.
 
-/system on the badge is a FAT volume that MicroPython mounts read-only. deploy
-and pull remount it read-write for their session (see RW_SYSTEM in
-tools/badgelink.py), compare files by hash and copy only what differs.
+/system on the badge is a FAT volume that MicroPython mounts read-only. deploy,
+pull and clean plan and apply their changes with tools/badgesync.py, which
+remounts it read-write for the session and copies only files whose hashes
+differ (docs/adr/0003, 0006).
 No USB disk mode and no mounted drive, so this works the same on macOS,
 Linux and Windows.
 
@@ -11,9 +12,11 @@ system/ mirrors /system on the badge. It isn't in git: tools/assemble builds it
 from the upstream firmware (upstream/tufty2350) with our apps/ linked in, and
 deploy and run rebuild it first.
 
-  tools/badge deploy [--delete]  copy what changed in system/ to the badge, then reset
-                                 it. --delete also removes files the repo doesn't have
-  tools/badge pull [--delete] [--force]
+  tools/badge deploy [--delete] [--dry-run]
+                                 copy what changed in system/ to the badge, then reset
+                                 it. --delete also removes files the repo doesn't have.
+                                 --dry-run: print the sync plan and change nothing
+  tools/badge pull [--delete] [--force] [--dry-run]
                                  copy what changed on the badge into system/: changes to
                                  our apps land in apps/ (refuses to overwrite local
                                  changes git can't restore without --force); changes to
@@ -22,7 +25,7 @@ deploy and run rebuild it first.
                                  run an app straight from system/ (no copy), with its
                                  output here. --debug: on a crash, open a REPL with the
                                  app's module as `app` instead of resetting
-  tools/badge clean [--dry-run]  remove OS junk (._*, .DS_Store, .Trashes...) that disk
+  tools/badge clean [--dry-run]  remove junk (._*, .DS_Store, .Trashes...) that disk
                                  mode left on the badge; deploy does this too
   tools/badge disk               switch the badge to USB disk mode, for copying files by
                                  hand. Eject the drive to reboot it
@@ -37,38 +40,17 @@ On Windows, run it as `uv run python tools/badge <command>`.
 Env: BADGE_PORT (default: the first USB serial device that looks like a badge)
 """
 
-import fnmatch
-import hashlib
 import subprocess
 import sys
-import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import badgelink  # noqa: E402  (restarts this tool with the venv's Python if needed)
-from badgelink import ROOT, SYSTEM, Badge, TransportError, TransportExecError  # noqa: E402
+from badgelink import ROOT, SYSTEM, Badge, TransportError  # noqa: E402
+from badgesync import (BadgeTree, BuildTree, ConflictError, SyncError, SyncPlan, Tree,  # noqa: E402
+                       apply, clean_plan, plan)
 
 ON_BADGE = ROOT / "tools" / "on-badge"
-
-# Junk that macOS/Windows/Linux leave on removable FAT drives (disk mode).
-JUNK = (".DS_Store", "._*", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DocumentRevisions-V100",
-        ".apdisk", ".VolumeIcon.icns", "Thumbs.db", "desktop.ini", "System Volume Information",
-        "$RECYCLE.BIN", ".Trash-*")
-# Never copied, compared or deleted. .fseventsd/no_log and .metadata_never_index
-# stay on the badge: they stop macOS writing far bigger junk in disk mode.
-IGNORED_ANYWHERE = ("__pycache__",)
-IGNORED_AT_ROOT = (".fseventsd", ".metadata_never_index", ".badge_probe", ".assembled")
-
-RM_TREE = """\
-import os
-def _rm(p):
-    if os.stat(p)[0] & 0x4000:
-        for n in os.listdir(p):
-            _rm(p + '/' + n)
-        os.rmdir(p)
-    else:
-        os.remove(p)
-"""
 
 
 def assemble() -> None:
@@ -76,211 +58,71 @@ def assemble() -> None:
         sys.exit(1)
 
 
-def is_junk(name: str) -> bool:
-    return any(fnmatch.fnmatchcase(name, pattern) for pattern in JUNK)
+def options(args: list[str], allowed: set[str]) -> set[str]:
+    for arg in args:
+        if arg not in allowed:
+            sys.exit(f"unknown option: {arg} (allowed: {', '.join(sorted(allowed))})")
+    return set(args)
 
 
-def ignored(rel: str) -> bool:
-    parts = rel.split("/")
-    return (parts[0] in IGNORED_AT_ROOT or any(p in IGNORED_ANYWHERE for p in parts)
-            or any(is_junk(p) for p in parts))
+def show_progress(action: str, rel: str, n: int, total: int) -> None:
+    print(f"[{n}/{total}] {action} {rel}")
 
 
-def junk_entries(paths: set[str]) -> list[str]:
-    """The outermost junk paths among paths (a junk folder, not its contents)."""
-    found = []
-    for rel in sorted(paths):
-        parts = rel.split("/")
-        if parts[0] in IGNORED_AT_ROOT or any(p in IGNORED_ANYWHERE for p in parts):
-            continue
-        if is_junk(parts[-1]) and not any(is_junk(p) for p in parts[:-1]):
-            found.append(rel)
-    return found
-
-
-def local_tree() -> tuple[dict[str, Path], set[str]]:
-    """system/'s files (relative path -> path, through our links) and folders."""
-    files: dict[str, Path] = {}
-    dirs: set[str] = set()
-
-    def walk(folder: Path, prefix: str) -> None:
-        for entry in sorted(folder.iterdir()):
-            rel = prefix + entry.name
-            if ignored(rel):
-                continue
-            if entry.is_dir():
-                dirs.add(rel)
-                walk(entry, rel + "/")
-            elif entry.is_file():
-                files[rel] = entry
-
-    walk(SYSTEM, "")
-    return files, dirs
-
-
-def file_hash(path: Path, algo: str) -> str:
-    data = path.read_bytes()
-    return hashlib.sha256(data).hexdigest() if algo == "sha256" else f"{zlib.crc32(data):08x}"
-
-
-def badge_tree(badge: Badge) -> tuple[str, dict[str, str], set[str]]:
-    """The badge's /system: hash algorithm, files (path -> hash) and folders."""
-    print("==> reading the badge's files")
-    out = badge.run_file(ON_BADGE / "manifest.py")
-    algo, files, dirs = "sha256", {}, set()
-    for line in out.splitlines():
-        kind, _, rest = line.partition(" ")
-        if kind == "ALGO":
-            algo = rest.strip()
-        elif kind == "D":
-            dirs.add(rest)
-        elif kind == "F":
-            digest, _, rel = rest.partition(" ")
-            files[rel] = digest
-    return algo, files, dirs
-
-
-def outermost(paths: list[str]) -> list[str]:
-    """Drop paths inside another path in the list."""
-    kept: list[str] = []
-    for rel in sorted(paths):
-        if not any(rel.startswith(k + "/") for k in kept):
-            kept.append(rel)
-    return kept
+def carry_out(p: SyncPlan, source: Tree, target: Tree, *, dry_run: bool, force: bool = False,
+              nothing: str) -> None:
+    """Print a plan (dry run) or apply it, reporting conflicts and failures."""
+    if dry_run:
+        print("\n".join(p.describe()) or nothing)
+        return
+    if p.empty:
+        print(f"==> {nothing}")
+        return
+    try:
+        apply(p, source, target, force=force, progress=show_progress)
+    except ConflictError as e:
+        print("!! these files have local changes git can't give back, and differ on the badge:", file=sys.stderr)
+        for rel in e.paths:
+            print(f"     {rel}", file=sys.stderr)
+        sys.exit("   commit or stash them first, or re-run with --force to overwrite")
+    except SyncError as e:
+        print(f"!! {e}", file=sys.stderr)
+        print(f"   done: {len(e.done)} steps. Not done:", file=sys.stderr)
+        for step in e.left:
+            print(f"     {step}", file=sys.stderr)
+        sys.exit("   run it again to finish: it only does what is still left")
+    counts = [(len(p.copy), "copied {}"), (len(p.delete), "deleted {}"), (len(p.mkdir), "made {} folders")]
+    print("==> " + ", ".join(text.format(n) for n, text in counts if n))
 
 
 def cmd_deploy(args: list[str]) -> None:
-    delete = "--delete" in args
+    opts = options(args, {"--delete", "--dry-run"})
     assemble()
-    ours, our_dirs = local_tree()
-    with Badge() as badge:
-        try:
-            algo, theirs, their_dirs = badge_tree(badge)
-            changed = [rel for rel, path in ours.items() if theirs.get(rel) != file_hash(path, algo)]
-            remove = junk_entries(set(theirs) | their_dirs)
-            if delete:
-                remove += [rel for rel in theirs if rel not in ours and not ignored(rel)]
-                remove += [rel for rel in their_dirs if rel not in our_dirs and not ignored(rel)]
-            remove = outermost(remove)
-            needed = {"/".join(rel.split("/")[:i]) for rel in changed for i in range(1, rel.count("/") + 1)}
-            mkdirs = sorted(needed - their_dirs, key=lambda d: d.count("/"))
-
-            if not changed and not remove:
-                print("==> the badge already matches system/")
-                return
-            badge.writable_system()
-            if remove:
-                badge.exec(RM_TREE)
-            for rel in remove:
-                print(f"deleting {rel}")
-                badge.exec(f"_rm({'/system/' + rel!r})")
-            for rel in mkdirs:
-                badge.exec(f"import os\nos.mkdir({'/system/' + rel!r})")
-            for i, rel in enumerate(changed, 1):
-                data = ours[rel].read_bytes()
-                print(f"[{i}/{len(changed)}] {rel} ({len(data):,} bytes)")
-                badge.write("/system/" + rel, data)
-            badge.exec("import os\nos.sync()")
-            print(f"==> copied {len(changed)}, deleted {len(remove)}")
-        except TransportExecError as e:
-            sys.exit(f"deploy failed on the badge:\n{e.error_output}")
-        finally:
-            print("==> resetting badge")
-            badge.reset()
-
-
-def real_path(rel: str) -> Path:
-    """Where system/<rel> really lives: through our links into apps/, even
-    for a file that doesn't exist yet."""
-    path = SYSTEM / rel
-    existing = path
-    while not existing.exists() and existing != SYSTEM:
-        existing = existing.parent
-    return existing.resolve() / path.relative_to(existing)
-
-
-def unrecoverable(paths: list[Path]) -> list[str]:
-    """Those of paths with changes git can't give back: uncommitted, untracked
-    or ignored (your personal files)."""
-    # -z: paths unquoted and NUL-separated, so spaces and odd characters survive.
-    out = subprocess.run(["git", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all",
-                          "--ignored=matching"], cwd=ROOT, capture_output=True, text=True).stdout
-    dirty = [entry[3:] for entry in out.split("\0") if entry]
-    found = []
-    for path in paths:
-        try:
-            rel = path.relative_to(ROOT).as_posix()
-        except ValueError:
-            continue
-        if rel.startswith("system/") or not path.exists():
-            continue   # stock files are rebuilt; a new file overwrites nothing
-        if any(rel == d or (d.endswith("/") and rel.startswith(d)) for d in dirty):
-            found.append(rel)
-    return found
+    build = BuildTree(SYSTEM, ROOT)
+    with BadgeTree.open() as badge:
+        print("==> comparing the build with the badge's /system")
+        p = plan(build, badge, delete_extra="--delete" in opts, remove_junk=True)
+        carry_out(p, build, badge, dry_run="--dry-run" in opts, nothing="the badge already matches the build")
+        print("==> resetting badge")
 
 
 def cmd_pull(args: list[str]) -> None:
-    for arg in args:
-        if arg not in ("--delete", "--force"):
-            sys.exit(f"unknown option: {arg}")
-    delete, force = "--delete" in args, "--force" in args
+    opts = options(args, {"--delete", "--force", "--dry-run"})
     assemble()
-    ours, _ = local_tree()
-    with Badge() as badge:
-        try:
-            algo, theirs, _ = badge_tree(badge)
-            incoming = [rel for rel, digest in sorted(theirs.items())
-                        if not ignored(rel) and (rel not in ours or file_hash(ours[rel], algo) != digest)]
-            gone = [rel for rel in ours if rel not in theirs] if delete else []
-            if not incoming and not gone:
-                print("==> repo already matches the badge")
-                return
-            clash = unrecoverable([real_path(rel) for rel in incoming + gone])
-            if clash and not force:
-                print("!! these files have local changes git can't restore, and differ on the badge:",
-                      file=sys.stderr)
-                for rel in clash:
-                    print(f"     {rel}", file=sys.stderr)
-                sys.exit("   commit or stash them first, or re-run with --force to overwrite")
-            for rel in incoming:
-                target = real_path(rel)
-                print(f"{rel} -> {target.relative_to(ROOT).as_posix()}")
-                data = badge.read("/system/" + rel)
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(data)
-            for rel in gone:
-                target = real_path(rel)
-                print(f"deleting {target.relative_to(ROOT).as_posix()}")
-                target.unlink()
-        except TransportExecError as e:
-            sys.exit(f"pull failed on the badge:\n{e.error_output}")
-        finally:
-            badge.reset()
-    print("==> review with: git status / git diff")
+    build = BuildTree(SYSTEM, ROOT)
+    with BadgeTree.open() as badge:
+        print("==> comparing the badge's /system with the build")
+        p = plan(badge, build, delete_extra="--delete" in opts)
+        carry_out(p, badge, build, dry_run="--dry-run" in opts, force="--force" in opts,
+                  nothing="the build already matches the badge")
+    if not p.empty and "--dry-run" not in opts:
+        print("==> review with: git status / git diff")
 
 
 def cmd_clean(args: list[str]) -> None:
-    dry = "--dry-run" in args
-    with Badge() as badge:
-        try:
-            _, theirs, their_dirs = badge_tree(badge)
-            junk = junk_entries(set(theirs) | their_dirs)
-            if not junk:
-                print("==> no OS junk on the badge")
-                return
-            if dry:
-                print("==> would remove:")
-                for rel in junk:
-                    print(f"     {rel}")
-                return
-            print(f"==> removing {len(junk)} junk entries")
-            badge.writable_system()
-            badge.exec(RM_TREE)
-            for rel in junk:
-                badge.exec(f"_rm({'/system/' + rel!r})")
-            badge.exec("import os\nos.sync()")
-        finally:
-            badge.reset()
+    opts = options(args, {"--dry-run"})
+    with BadgeTree.open() as badge:
+        carry_out(clean_plan(badge), badge, badge, dry_run="--dry-run" in opts, nothing="no junk on the badge")
 
 
 def cmd_run(args: list[str]) -> None:

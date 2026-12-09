@@ -41,7 +41,7 @@ Every command below is also a VS Code task (Cmd+Shift+P → Tasks: Run Task). "C
 | `tools/sim select <file>` | Switch the simulator to that file's app, or to the menu for anything outside `apps/`. |
 | `tools/badge run <app>` | Run an app on the badge straight from this machine, without copying, with its output in the terminal. |
 | `tools/badge run --debug <app>` | The same, but a crash opens a REPL with the app's module loaded as `app`. |
-| `tools/badge deploy` | Copy what changed in `system/` (stock files plus `apps/`) onto the badge over USB serial, then reset it. `--delete` also removes files the repo doesn't have. |
+| `tools/badge deploy` | Copy what changed in `system/` (stock files plus `apps/`) onto the badge over USB serial, then reset it. `--delete` also removes files the repo doesn't have; `--dry-run` prints the sync plan and changes nothing. |
 | `tools/firmware` | Compare the badge's firmware with the release the submodule is pinned to. `tools/firmware flash` downloads, checks and flashes it, with picotool if it finds one (on PATH, or dropped into `tools/`, which git ignores). |
 | `tools/setup` | Set up a new machine and badge; see [docs/new-badge.md](docs/new-badge.md). |
 | `tools/badge info` | Firmware, storage, memory, battery, clock, settings and Wi-Fi state. |
@@ -53,6 +53,8 @@ Every command below is also a VS Code task (Cmd+Shift+P → Tasks: Run Task). "C
 `tools/badge` with no arguments lists the rest: `pull`, `disk` (USB disk mode, for copying files by hand), `repl`, `reset`, `shutdown`, `clean`.
 
 On Windows, start the tools with `uv run python`, as in `uv run python tools/badge deploy`. The VS Code tasks already do this on every system. The tools talk to the badge with mpremote's own Python code (`tools/badgelink.py`), so nothing depends on how the OS mounts drives.
+
+The tools have tests too: `tests/tools/` checks deploy, pull and clean (`tools/badgesync.py`) against an in-memory badge. `uv run pytest -m badge` runs the same checks against a real badge on USB, inside `/system/.badgesync-test/` only.
 
 Parts of an app that don't touch the badge can be tested under plain Python. Tests are in `tests/<app>/`, with a `conftest.py` that puts the app's folder on the path; run them all with `uv run pytest`, or one app's with `uv run pytest tests/<app>`.
 
@@ -78,7 +80,7 @@ On the badge, an app's folder is on `sys.path` while it runs, so `import ui` fin
 
 ## Badge notes
 
-- **`/system` is read-only to MicroPython.** Boot mounts it that way so the badge and a computer in USB disk mode never write it at the same time. `tools/badge deploy`, `pull` and `clean` remount it read-write for their serial session (`RW_SYSTEM` in `tools/badgelink.py`); the reset afterwards puts it back.
+- **`/system` is read-only to MicroPython.** Boot mounts it that way so the badge and a computer in USB disk mode never write it at the same time. `tools/badge deploy`, `pull` and `clean` remount it read-write for their serial session (`RW_SYSTEM` in `tools/badgesync.py`, ADR 0003); the reset afterwards puts it back.
 - **`/` is a separate 1 MB internal filesystem.** It holds `/state` (app settings), and reflashing doesn't erase it. Keep everything else off it: the menu puts `/` first on `sys.path`, so a stray file there shadows the firmware's own module of the same name. A leftover `/secrets.py` once crashed the clock that way. `tools/badge info` flags anything unexpected under "root extras".
 - **`secrets.py`** holds the Wi-Fi details, region and timezone that the clock and ISS tracker need.
 - **The simulator** is downloaded once into `.sim/` at a pinned commit, matching the v3.1 firmware. `tools/sim` serves its own page, `tools/simulator/page.html`, in place of the simulator's: a flat badge (`tools/simulator/badge.js`: screen, buttons, case lights) over its console. No editor, Files panel or 3D view.

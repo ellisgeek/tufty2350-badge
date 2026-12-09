@@ -1,24 +1,30 @@
-# Runs ON the badge (MicroPython), via tools/badge deploy, pull and clean.
-# Read-only: lists everything under /system, one entry per line:
-#   ALGO <sha256|crc32>      first line: how the hashes below were made
-#   D <path>                 a folder
-#   F <hash> <path>          a file
-# Paths are relative to /system. The host compares them with system/ and
-# copies only what differs.
+# Runs ON the badge (MicroPython), via tools/badgesync.py. Read-only: lists
+# everything under ROOT, one entry per line, paths relative to ROOT:
+#   D <path>            a folder
+#   F <hash> <path>     a file, hashed with ALGO (sha256 or crc32)
+# The host puts `ALGO = ...` and `ROOT = ...` in front of this file; run on
+# its own, it lists /system with sha256.
 import binascii
 import os
 
 try:
+    ALGO  # noqa: B018 - set by the host
+except NameError:
+    ALGO = "sha256"
+try:
+    ROOT  # noqa: B018 - set by the host
+except NameError:
+    ROOT = "/system"
+
+if ALGO == "sha256":
     from hashlib import sha256
-except ImportError:  # a build without it: CRC-32 is weaker but enough to spot changes
-    sha256 = None
 
 CHUNK = 4096
 
 
 def digest(path):
     crc = 0
-    h = sha256() if sha256 else None
+    h = sha256() if ALGO == "sha256" else None
     with open(path, "rb") as f:
         while True:
             block = f.read(CHUNK)
@@ -43,5 +49,4 @@ def walk(folder, rel):
             print("F", digest(path), child)
 
 
-print("ALGO", "sha256" if sha256 else "crc32")
-walk("/system", "")
+walk(ROOT, "")

@@ -67,7 +67,9 @@ repo = "pimoroni/tufty2350"
 # does; importlib mode lets two apps have test files of the same name.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["--import-mode=importlib"]
+# Tests marked `badge` need a real badge on USB: run them with `pytest -m badge`.
+addopts = ["--import-mode=importlib", "-m", "not badge"]
+markers = ["badge: needs a real badge on USB (run with `pytest -m badge`)"]
 
 # ── ty ───────────────────────────────────────────────────────────────────────
 [tool.ty.src]

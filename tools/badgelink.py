@@ -46,34 +46,6 @@ __all__ = ["TransportError", "TransportExecError"]
 # checked against a real badge, so any Raspberry Pi device (VID 2e8a) also counts.
 BADGE_VID, BADGE_PID = 0x2E8A, 0x1101
 
-# /system is a FAT volume that boot mounts read-only, so that MicroPython and
-# a host in USB disk mode never write it at the same time. Over serial there
-# is no host writing it, so a session can remount it read-write. The block
-# device is the one the firmware's _boot_fat.py mounts: all of the user flash
-# except the 1 MB LittleFS at the end. That arithmetic is copied, so it is
-# checked: the new mount must be the same size as the one it replaces, or
-# nothing gets written. The next reset puts /system back read-only.
-RW_SYSTEM = """\
-import os, rp2, vfs
-try:
-    _was = os.statvfs('/system')[:3]
-except OSError:
-    raise OSError('/system is not mounted: is this the v3 firmware?')
-_f = rp2.Flash()
-_n = _f.ioctl(4, 0) * _f.ioctl(5, 0) - 1024 * 1024
-try:
-    vfs.umount('/system')
-except OSError:
-    pass
-vfs.mount(vfs.VfsFat(rp2.Flash(start=0, len=_n)), '/system')
-if os.statvfs('/system')[:3] != _was:
-    vfs.umount('/system')
-    raise OSError('remounting /system read-write gave a different filesystem; not writing to it')
-del _f, _n, _was
-"""
-
-CHUNK = 2048   # bytes per write; mpremote's own fs cp uses 256, which is slower
-
 
 def settings() -> dict:
     return tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["badgeware"]
@@ -159,21 +131,6 @@ class Badge:
             raise TransportExecError(out, err.decode(errors="replace"))
         return out.decode(errors="replace")
 
-    def run_file(self, path: Path, timeout: float | None = None) -> str:
-        return self.exec(path.read_bytes(), timeout=timeout)
-
-    def writable_system(self) -> None:
-        self.exec(RW_SYSTEM)
-
-    def write(self, dest: str, data: bytes) -> None:
-        self.exec(f"f=open({dest!r},'wb')\nw=f.write")
-        for i in range(0, len(data), CHUNK):
-            self.exec(f"w({data[i:i + CHUNK]!r})")
-        self.exec("f.close()\ndel f, w")
-
-    def read(self, src: str) -> bytes:
-        return bytes(self.transport.fs_readfile(src, chunk_size=CHUNK))
-
     def no_follow(self, code: str) -> None:
         """Start code and hang up without waiting: for calls that never
         return, like a reset."""
@@ -210,12 +167,6 @@ def wait_for(seconds: float, test) -> bool:
             return True
         time.sleep(0.5)
     return False
-
-
-def run_tool(name: str, *args: str) -> int:
-    """Run another tool with this Python (works on Windows, where tools/<name>
-    can't be started directly)."""
-    return subprocess.run([sys.executable, str(ROOT / "tools" / name), *args]).returncode
 
 
 def ask(question: str, default: bool = True, assume_yes: bool = False) -> bool:

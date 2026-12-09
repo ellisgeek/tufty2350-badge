@@ -34,7 +34,7 @@ Sources: [tufty2350 v3.1.1...v4.0.0-ide.4](https://github.com/pimoroni/tufty2350
 | --- | --- |
 | `apps/badge` | Delete the `APP_DIR` / `sys.path.insert` / `os.chdir` bootstrap. Nothing else. |
 | `upstream/tufty2350`, `tools/assemble` | Move the submodule to the v4 tag. The badge root becomes `apps/`, `assets/`, `secrets.py` with no `main.py`, so check what `firmware/` holds there and point `assemble` at it. Consider renaming `system/`. |
-| `tools/badge deploy`, `pull`, `clean` | They already work over serial. Point them at `/apps` (and `/secrets.py`) instead of `/system`, and drop the `RW_SYSTEM` remount from `tools/badgelink.py`: v4's `/` is writable. Remove `disk`. |
+| `tools/badge deploy`, `pull`, `clean` | They already work over serial. Root the badge tree (`BadgeTree` in `tools/badgesync.py`) at `/` instead of `/system`, and drop its `RW_SYSTEM` remount: v4's `/` is writable. Remove `disk`. |
 | `tools/firmware`, `tools/setup` | Pin the v4 images' SHA-256. Installing v4 over v3 erases the badge, so `flash` should say so before it asks. The "no `/system`" check that picks the `-with-filesystem` image needs to change. |
 | `tools/badge run` | The mounted paths are `/remote/apps/...` instead of `/remote/system/...`. Update the problem matcher in `.vscode/tasks.json` to match. |
 | `tools/badge clean` | Check what it removes. `/` now holds everything. |

@@ -142,6 +142,10 @@ _Avoid_: cruft, OS files
 The copies and deletions a deploy, pull or clean would make.
 _Avoid_: diff, changeset, delta
 
+**Conflict**:
+A file in the build that a pull would overwrite or delete, and that git couldn't give back.
+_Avoid_: clash, dirty file
+
 ## Relationships
 
 - The **Badge app** shows one **Identity** in one **Look** at a time; the two are chosen independently.
