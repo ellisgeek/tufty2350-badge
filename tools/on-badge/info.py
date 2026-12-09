@@ -86,6 +86,22 @@ section("Power")
 # battery_level() is the firmware's estimate from the voltage, which reads
 # high while charging.
 attempt("battery", lambda: "{}% ({:.2f} V)".format(badge.battery_level(), badge.battery_voltage()))
+
+
+def adc_breakdown():
+    # Raw inputs behind battery_voltage(): it computes vbat_pin*2 / sense_1v1 * 1.1,
+    # so it is only right if SENSE_1V1 really sits at 1.10 V.
+    vbat = machine.ADC(machine.Pin.board.VBAT_SENSE)
+    ref = machine.ADC(machine.Pin.board.SENSE_1V1)
+    n = 50
+    v = sum(vbat.read_u16() for _ in range(n)) / n
+    r = sum(ref.read_u16() for _ in range(n)) / n
+    k = 3.3 / 65536
+    return "vbat {:.0f} ({:.3f} V x2 = {:.2f} V vs 3.3 V rail), 1v1 pin {:.0f} ({:.3f} V)".format(
+        v, v * k, v * k * 2, r, r * k)
+
+
+attempt("adc raw", adc_breakdown)
 attempt("usb / charging", lambda: "{} / {}".format(
     "connected" if badge.usb_connected() else "no", "yes" if badge.is_charging() else "no"))
 try:
@@ -95,7 +111,17 @@ try:
     row("last wake", names[0][5:].lower() if names else reason)
 except Exception as e:  # noqa: BLE001
     row("last wake", "? ({})".format(e))
-attempt("light sensor", lambda: badge.light_level())
+
+
+def light():
+    # Photocurrent through R3 (1 kOhm); apps/badge/sensors.py turns it into lux
+    # for the light source set there.
+    sensor = machine.ADC(machine.Pin("LIGHT_SENSE"))
+    counts = sum(sensor.read_u16() for _ in range(64)) / 64 / 16
+    return "{:.2f} uA ({:.2f} ADC counts)".format(counts * 3.3 / 4096 / 1000 * 1e6, counts)
+
+
+attempt("light sensor", light)
 
 section("Clock")
 

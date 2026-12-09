@@ -15,6 +15,7 @@ flip and every default face follow it.
 
 import time
 
+import sensors
 from identity import Identity
 
 CX = screen.width / 2
@@ -102,19 +103,20 @@ def readings() -> "list[tuple[str, str]]":
         rows.append(("time", "not set"))
 
     try:
-        level = f"{badge.battery_level()}%"
+        volts = sensors.battery_voltage()
+        level = f"{sensors.level_from_voltage(volts)}% {volts:.2f}V"
         if badge.is_charging():
             level += " charging"
         elif badge.usb_connected():
             level += " on usb"
         rows.append(("battery", level))
-    except (OSError, ValueError, RuntimeError):
+    except Exception:  # noqa: BLE001 - simulators lack machine.mem32 / ADC pins
         rows.append(("battery", "unknown"))
 
     try:
-        # raw 16-bit reading; higher is brighter
-        rows.append(("light", f"{badge.light_level() * 100 // 65535}%"))
-    except (OSError, ValueError, RuntimeError):
+        lux, saturated = sensors.light_lux()
+        rows.append(("light", f"{'>' if saturated else ''}{lux:.0f} lx"))
+    except Exception:  # noqa: BLE001 - simulators lack the ADC pins
         pass
 
     _readings = rows
