@@ -7,7 +7,6 @@
     // Keep Pylance out of the way: it would check against CPython's stdlib, not
     // MicroPython's, and report everything twice.
     "python.languageServer": "None",
-    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
     "python.terminal.activateEnvironment": false,
 
     "[python]": {
