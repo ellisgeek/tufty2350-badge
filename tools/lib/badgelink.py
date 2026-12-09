@@ -80,10 +80,19 @@ class SerialConnection:
         self.close()
 
     def reset(self) -> None:
-        self.no_follow("import time, machine; time.sleep_ms(100); machine.reset()")
+        self.no_follow(_BUILTINS_ONLY + "time.sleep_ms(100); machine.reset()")
 
     def bootloader(self) -> None:
-        self.no_follow("import time, machine; time.sleep_ms(100); machine.bootloader()")
+        self.no_follow(_BUILTINS_ONLY + "time.sleep_ms(100); machine.bootloader()")
+
+
+# After `badge run`, the badge can still have the host's folder mounted at
+# /remote, and still be in it, when mpremote has gone. A file there may stand in
+# for time or machine, so a plain import asks the host for one and waits forever.
+# Emptying sys.path first leaves only the built-ins to import.
+_BUILTINS_ONLY = ("import sys\nsys.path.clear()\n"
+                  "for m in ('time', 'machine'): sys.modules.pop(m, None)\n"
+                  "import time, machine\n")
 
 
 def mpremote(*args: str, cwd: Path | None = None) -> int:
@@ -95,8 +104,8 @@ def reset_quietly() -> None:
     if find_port():
         try:
             SerialConnection(soft_reset=False).reset()
-        except SystemExit:
-            pass
+        except SystemExit as e:
+            print(f"!! {e}: the badge may not have reset; press its reset button", file=sys.stderr)
 
 
 def ask(question: str, default: bool = True, assume_yes: bool = False) -> bool:
