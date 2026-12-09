@@ -37,12 +37,13 @@ deploy and run rebuild it first.
                                  --ship: shipping mode, only the reset button wakes it
 
 Run it as `uv run badge <command>` (on macOS and Linux, tools/badge works too).
-Env: BADGE_PORT (default: the first USB serial device that looks like a badge)
+Env: BADGE_PORT (default: the one USB serial device that looks like a badge;
+     with more than one, the tools stop and ask you to set this)
 """
 
 import sys
 
-from tools import ROOT, SYSTEM, badgelink
+from tools import ROOT, SYSTEM, badgelink, board
 from tools.badgelink import Badge, TransportError
 from tools.badgesync import BadgeTree, ConflictError, SyncError, SyncPlan, Tree, apply, clean_plan, plan
 from tools.build import fresh_build
@@ -188,7 +189,7 @@ def cmd_shutdown(args: list[str]) -> None:
         call, wake = "powman.shipping_mode()", "press the reset button to wake it"
     elif args:
         sys.exit("usage: tools/badge shutdown [--ship]")
-    if not badgelink.find_port():
+    if not board.find_port():
         sys.exit(f"no badge on USB: it may already be off ({wake}), or unplugged")
     Badge(soft_reset=False).no_follow(f"import powman; {call}")
     print(f"==> badge powered off ({wake})")

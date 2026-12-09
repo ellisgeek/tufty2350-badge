@@ -121,15 +121,17 @@ def setup_machine() -> None:
         sys.exit("setup: assemble failed")
 
 
-def badge_port() -> str:
-    from tools.badgelink import find_port   # mpremote is only there after uv sync
-    return find_port() or ""
-
-
 def setup_badge() -> None:
+    # Imported here: mpremote and pyserial are only in the venv after uv sync.
+    from tools import firmware
+    from tools.board import Board, BoardError
+
     step("looking for a badge on USB")
-    port = badge_port()
-    while not port:
+    try:
+        board = Board.find()
+    except BoardError as e:
+        sys.exit(f"setup: {e}")
+    while not board:
         if not INTERACTIVE:
             print("No badge found. Plug it in and run: uv run setup --badge")
             return
@@ -137,13 +139,14 @@ def setup_badge() -> None:
         if answer.strip().lower().startswith("s"):
             print("Skipped. When the badge is plugged in, run: uv run setup --badge")
             return
-        port = badge_port()
-    print(f"found it at {port}")
+        board = Board.find()
+    print(f"found it at {board.device}")
 
     step("firmware")
-    flash = ["flash", *(["--wipe"] if "--wipe" in ARGS else []), *(["--yes"] if YES else [])]
-    if tool("firmware", *flash):
-        sys.exit("setup: the firmware step failed; see above")
+    try:
+        firmware.flash(wipe="--wipe" in ARGS, yes=YES)
+    except BoardError as e:
+        sys.exit(f"setup: {e}")
 
     step("deploying this repo's /system to the badge")
     print("This makes the badge's /system match system/: files the repo doesn't have are\n"

@@ -114,6 +114,10 @@ _Avoid_: OS, system software
 Writing firmware to the badge.
 _Avoid_: deploy, install, upload (for firmware)
 
+**BOOTSEL mode**:
+The badge running its chip's boot ROM in place of the firmware, the only state in which it can be flashed. It then shows up on USB as the RP2350 bootloader, not as the badge's serial port.
+_Avoid_: DFU mode, bootloader mode, disk mode (that is the firmware's own USB drive for /system)
+
 **/system**:
 The folder on the badge holding the menu, the stock apps and ours, and their files.
 _Avoid_: the drive, the badge's files

@@ -1,66 +1,27 @@
 """Talking to the badge over USB serial, with mpremote's own Python code
 (its SerialTransport) rather than its command line. Shared by tools/badge,
-tools/firmware and tools/setup, and the same on macOS, Linux and Windows:
-nothing here looks for a mounted drive.
+tools/board and tools/badgesync, and the same on macOS, Linux and Windows:
+nothing here looks for a mounted drive. Which port is the badge's is
+tools/board's business.
 
 Not a command: the tools import it. mpremote and pyserial live in the
 project's venv, which `uv run` uses.
 """
 
-import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 
+from tools.board import find_port
+from tools.board import port as badge_port
+
 try:
-    import serial.tools.list_ports
     from mpremote.transport import TransportError, TransportExecError
     from mpremote.transport_serial import SerialTransport
 except ImportError:
     sys.exit("mpremote isn't installed: run `uv sync` (uv run setup does it for you)")
 
 __all__ = ["TransportError", "TransportExecError"]
-
-# MICROPY_HW_USB_VID/PID in the firmware's board/mpconfigboard.h. Not yet
-# checked against a real badge, so any Raspberry Pi device (VID 2e8a) also counts.
-BADGE_VID, BADGE_PID = 0x2E8A, 0x1101
-
-
-
-def find_port() -> str | None:
-    """The badge's serial port: $BADGE_PORT if set, else the one USB serial
-    device with the badge's USB ID, else the one Raspberry Pi device. Never a
-    guess between several: that could deploy to (or flash) the wrong board."""
-    if os.environ.get("BADGE_PORT"):
-        return os.environ["BADGE_PORT"]
-    ports = list(serial.tools.list_ports.comports())
-    for candidates in ([p for p in ports if p.vid == BADGE_VID and p.pid == BADGE_PID],
-                       [p for p in ports if p.vid == BADGE_VID]):
-        if len(candidates) == 1:
-            return candidates[0].device
-        if candidates:
-            sys.exit("more than one possible badge on USB: set BADGE_PORT to one of "
-                     + ", ".join(sorted(p.device for p in candidates)))
-    return None
-
-
-def serial_number(device: str) -> str | None:
-    """The USB serial number of the device on this port: the chip's unique ID,
-    which the boot ROM reports too, so picotool can pick the same board."""
-    for p in serial.tools.list_ports.comports():
-        if p.device == device:
-            return p.serial_number
-    return None
-
-
-def port() -> str:
-    found = find_port()
-    if not found:
-        sys.exit("no badge found on USB. Plug it in with a data cable (not a charge-only one) and\n"
-                 "try again. If it is plugged in, set BADGE_PORT to its serial port.")
-    return found
-
 
 class Badge:
     """One serial connection to the badge, in the raw REPL.
@@ -69,12 +30,13 @@ class Badge:
             print(b.exec("print(1)"))
 
     Opening it interrupts whatever the badge was running and soft-resets it
-    (pass soft_reset=False to skip that).
+    (pass soft_reset=False to skip that). port: the badge's serial port, if
+    the caller already knows it (tools/board finds it otherwise).
     """
 
-    def __init__(self, soft_reset: bool = True):
+    def __init__(self, soft_reset: bool = True, port: str | None = None):
         try:
-            self.transport = SerialTransport(port(), baudrate=115200)
+            self.transport = SerialTransport(port or badge_port(), baudrate=115200)
             self.transport.enter_raw_repl(soft_reset=soft_reset)
         except TransportError as e:
             sys.exit(f"couldn't talk to the badge: {e}")
@@ -126,7 +88,7 @@ class Badge:
 
 def mpremote(*args: str, cwd: Path | None = None) -> int:
     """mpremote's command line, for the interactive parts (repl, mount)."""
-    return subprocess.run([sys.executable, "-m", "mpremote", "connect", port(), *args], cwd=cwd).returncode
+    return subprocess.run([sys.executable, "-m", "mpremote", "connect", badge_port(), *args], cwd=cwd).returncode
 
 
 def reset_quietly() -> None:
@@ -135,15 +97,6 @@ def reset_quietly() -> None:
             Badge(soft_reset=False).reset()
         except SystemExit:
             pass
-
-
-def wait_for(seconds: float, test) -> bool:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if test():
-            return True
-        time.sleep(0.5)
-    return False
 
 
 def ask(question: str, default: bool = True, assume_yes: bool = False) -> bool:
