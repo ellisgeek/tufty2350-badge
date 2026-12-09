@@ -103,7 +103,10 @@ def draw_header():
     if badge.is_charging():
         battery_level = (badge.ticks / 20) % 100
     else:
-        battery_level = sensors.level_from_voltage(sensors.battery_voltage())
+        try:
+            battery_level = sensors.level_from_voltage(sensors.battery_voltage())
+        except Exception:  # noqa: BLE001 - simulators lack machine.mem32: use the stock reading
+            battery_level = badge.battery_level()
     pos = (137, 4)
     size = (16, 8)
     screen.pen = phosphor
