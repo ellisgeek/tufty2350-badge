@@ -8,10 +8,32 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []
 
+# The dev tools (tools/), as commands: `uv run badge deploy` on any OS. On
+# macOS and Linux, tools/<command> runs the same thing.
+[project.scripts]
+badge = "tools.badge:main"
+firmware = "tools.firmware:main"
+setup = "tools.setup:main"
+assemble = "tools.assemble:main"
+sim = "tools.sim:main"
+agent-sim = "tools.agent_sim:main"
+check = "tools.check:main"
+push-private = "tools.push_private:main"
+stubs = "tools.stubs:main"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+# Only tools/ is the package; apps/ is MicroPython code for the badge.
+module-name = "tools"
+module-root = ""
+
 [dependency-groups]
 dev = [
     # MicroPython 1.29 (what Badgeware v3.1.1 is built on) for RP2350 + CYW43.
-    # `uv run tools/stubs.py typeshed` turns these into .typeshed/ for ty.
+    # `uv run stubs typeshed` turns these into .typeshed/ for ty.
     "micropython-rp2-rpi_pico2_w-stubs==1.29.0.post1",
     # Pimoroni's C drivers: breakout_*, pcf85063a, pimoroni_i2c...
     "pimoroni-pico-stubs==1.21.0",
@@ -24,7 +46,6 @@ dev = [
 ]
 
 [tool.uv]
-package = false
 # pimoroni-pico-stubs depends on the RP2040 (Pico W) MicroPython stubs, which
 # would overwrite the RP2350 ones in the venv. Never install them.
 override-dependencies = ["micropython-rp2-rpi_pico_w-stubs; sys_platform == 'never'"]

@@ -343,7 +343,7 @@ class BadgeTree:
     def open(cls) -> Iterator["BadgeTree"]:
         """Connect (which interrupts what the badge runs) and always reset the
         badge at the end, even on failure (ADR 0006)."""
-        from badgelink import Badge   # needs the venv's mpremote; planning and tests don't
+        from tools.badgelink import Badge   # needs mpremote; planning and tests don't
         badge = Badge()
         session = _Session(badge)
         try:

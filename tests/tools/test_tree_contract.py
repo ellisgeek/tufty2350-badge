@@ -7,7 +7,7 @@ checks are what make that stand-in trustworthy.
 """
 
 import pytest
-from badgesync import digest
+from tools.badgesync import digest
 from memory_tree import MemoryTree
 
 SCRATCH = ".badgesync-test"
@@ -20,7 +20,7 @@ def memory_badge():
 
 @pytest.fixture
 def real_badge():
-    from badgesync import BadgeTree
+    from tools.badgesync import BadgeTree
     with BadgeTree.open() as system:
         listing = system.listing(system.algorithms[0])
         if SCRATCH in listing.dirs:

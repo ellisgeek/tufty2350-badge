@@ -6,4 +6,4 @@ The tools need to do many small things on the badge in one connection: run code,
 
 - Upgrading mpremote means checking the transport methods the tools call (`enter_raw_repl`, `exec_raw`, `exec_raw_no_follow`, `fs_readfile`) still exist and behave the same.
 - mpremote's command line is still used for `repl` and `run`, where its console and `mount` handling are the point.
-- The tools need the project's venv, where mpremote is installed. A tool started with any other Python starts itself again with the venv's.
+- The tools need the project's venv, where mpremote is installed. `uv run` and the `tools/<command>` launchers use it (ADR 0007).

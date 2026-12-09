@@ -5,7 +5,7 @@ import os
 import subprocess
 
 import pytest
-from badgesync import BuildTree, digest
+from tools.badgesync import BuildTree, digest
 
 
 def git(repo, *args):

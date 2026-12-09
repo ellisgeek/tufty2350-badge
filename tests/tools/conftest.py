@@ -1,8 +1,7 @@
-"""Import the tools' modules (tools/*.py) and this folder's test helpers."""
+"""This folder's test helpers (memory_tree) import as top-level modules; the
+tools themselves are the installed `tools` package."""
 
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "tools"))
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(Path(__file__).resolve().parent))

@@ -17,10 +17,11 @@ This puts a Tufty 2350 on the firmware this repo is built for (the tag `upstream
 
 Plug the badge in, then from the repo folder:
 
-| System | Command |
-| --- | --- |
-| macOS, Linux | `uv run tools/setup` |
-| Windows | `uv run python tools/setup` |
+```sh
+uv run setup
+```
+
+This is the same on macOS, Linux and Windows.
 
 The script does these steps. It skips any step that is already done, so you can run it again at any time.
 
@@ -29,8 +30,8 @@ The script does these steps. It skips any step that is already done, so you can 
 3. Asks for your Wi-Fi name, password, region and time zone, and writes them to `secrets.py`. That file is gitignored. Leave the name empty to skip; you can edit the file later.
 4. Builds `system/`, the copy of the badge's `/system` folder that gets deployed.
 5. Finds the badge and compares its firmware with the pinned release. If they differ, it asks, then flashes the badge (see below).
-6. Asks, then runs `tools/badge deploy --delete`, which makes the badge's `/system` match `system/`.
-7. Runs `tools/badge info` so you can see the result.
+6. Asks, then runs `uv run badge deploy --delete`, which makes the badge's `/system` match `system/`.
+7. Runs `uv run badge info` so you can see the result.
 
 Options:
 
@@ -41,7 +42,7 @@ Options:
 
 ## How the firmware step works
 
-`tools/firmware flash` does this. You can also run it yourself.
+`uv run firmware flash` does this. You can also run it yourself.
 
 1. It reads `sys.version` from the badge. The MicroPython build string carries the build's tag and date. If it appears in the pinned image, the badge already runs that build, and the step stops here.
 2. It downloads the image from the [tufty2350 releases](https://github.com/pimoroni/tufty2350/releases) into `.firmware/`. It checks the image against the SHA-256 pinned in `pyproject.toml` and throws away an image that doesn't match.
@@ -65,14 +66,14 @@ Neither image touches the badge's internal `/` filesystem. App settings in `/sta
 ## Check the result
 
 - The badge shows the menu, with the badge app in it.
-- `tools/firmware` reports `the badge runs v3.1.1`.
-- `tools/badge info` shows the apps, and "root extras: none".
+- `uv run firmware` reports `the badge runs v3.1.1`.
+- `uv run badge info` shows the apps, and "root extras: none".
 
 ## Day to day after setup
 
-Deploy changes with `tools/badge deploy`. It copies only the files that differ: the badge hashes its own files and the script compares the hashes. Add `--delete` to also remove files the repo doesn't have. The [README](../README.md) lists the other commands.
+Deploy changes with `uv run badge deploy`. It copies only the files that differ: the badge hashes its own files and the script compares the hashes. Add `--delete` to also remove files the repo doesn't have. The [README](../README.md) lists the other commands.
 
-On Windows, start each tool with `uv run python`, for example `uv run python tools/badge deploy`. The VS Code tasks already do this on every system.
+Every tool runs as `uv run <tool>` on any system, for example `uv run badge deploy`. On macOS and Linux, `uv run badge deploy` does the same.
 
 ## If something goes wrong
 
@@ -82,13 +83,13 @@ On Windows, start each tool with `uv run python`, for example `uv run python too
 
 **No RP2350 drive appears while flashing.** The script finds the drive wherever it is mounted (on Linux it reads `/proc/self/mountinfo`). If the drive is plugged in but not mounted, it asks udisks to mount it with `udisksctl`. If that doesn't work either, the script waits 3 minutes and prints the path of the image: mount the drive yourself and copy the file onto it. If the badge doesn't reach the bootloader at all, put it there by hand: on the back, hold **BOOT**, tap **RESET**, then let go of BOOT.
 
-**The badge shows "System Error!" or doesn't start.** `/system` is damaged. Run `tools/setup --badge --wipe`. This flashes the image that rewrites `/system`, then deploys again.
+**The badge shows "System Error!" or doesn't start.** `/system` is damaged. Run `uv run setup --badge --wipe`. This flashes the image that rewrites `/system`, then deploys again.
 
 **Windows: tools copy files into `system/` instead of linking them.** Windows only allows symlinks with Developer Mode on (Settings > System > For developers). Without it, `tools/assemble` copies your files and rebuilds `system/` after each edit. This works, but it is slower.
 
 ## Things not yet checked on real hardware
 
 - **The badge's USB ID** (`2e8a:1101`) comes from the firmware source. If no device has it, the tools accept a single Raspberry Pi device (vendor ID `2e8a`). With several candidates they stop and ask you to set `BADGE_PORT`, so they never pick a board at random.
-- **picotool picks the badge by serial number.** Before the reboot, `tools/firmware` reads the badge's USB serial number and passes it to picotool (`--ser`), so a second board in BOOTSEL mode is never flashed. This relies on the boot ROM reporting the same serial number as MicroPython (both use the chip's unique ID). If it doesn't, picotool won't find the badge, and the script copies the image onto the RP2350 drive instead.
+- **picotool picks the badge by serial number.** Before the reboot, `uv run firmware` reads the badge's USB serial number and passes it to picotool (`--ser`), so a second board in BOOTSEL mode is never flashed. This relies on the boot ROM reporting the same serial number as MicroPython (both use the chip's unique ID). If it doesn't, picotool won't find the badge, and the script copies the image onto the RP2350 drive instead.
 - **The badge tree's contract.** `uv run pytest -m badge` writes, reads, lists and removes files on the real badge, inside `/system/.badgesync-test/` only, and removes that folder at the end. It is the first thing to run when a badge is plugged in: it tests the remount and every file operation deploy and pull use.
 - **The read-write remount of `/system`** copies the flash layout from the firmware's `_boot_fat.py`. Before writing, it checks that the new mount has the same size as the old one, and stops if it doesn't.

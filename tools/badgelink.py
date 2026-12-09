@@ -3,42 +3,22 @@
 tools/firmware and tools/setup, and the same on macOS, Linux and Windows:
 nothing here looks for a mounted drive.
 
-Not a command: the tools import it (their folder is on sys.path). mpremote
-and pyserial live in the project's .venv (`uv sync`), so a tool started with
-any other Python is restarted with the venv's.
+Not a command: the tools import it. mpremote and pyserial live in the
+project's venv, which `uv run` uses.
 """
 
 import os
 import subprocess
 import sys
 import time
-import tomllib
 from pathlib import Path
-
-ROOT = Path(__file__).resolve().parent.parent
-SYSTEM = ROOT / "system"   # built by tools/assemble; mirrors /system on the badge
-# uv's project venv: .venv unless UV_PROJECT_ENVIRONMENT moves it (relative to the repo).
-VENV = ROOT / os.environ.get("UV_PROJECT_ENVIRONMENT", ".venv")
-VENV_PYTHON = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-
-
-def _use_venv() -> None:
-    """Re-run this tool with the venv's Python, which has mpremote."""
-    if VENV_PYTHON.exists() and Path(sys.prefix).resolve() != VENV.resolve():
-        argv = [str(VENV_PYTHON), *sys.argv]
-        if os.name == "nt":   # no real exec on Windows
-            sys.exit(subprocess.run(argv).returncode)
-        os.execv(argv[0], argv)
-    sys.exit("mpremote isn't installed: run `uv sync` (tools/setup does it for you)")
-
 
 try:
     import serial.tools.list_ports
     from mpremote.transport import TransportError, TransportExecError
     from mpremote.transport_serial import SerialTransport
 except ImportError:
-    _use_venv()
-    raise   # unreachable: _use_venv exits or execs
+    sys.exit("mpremote isn't installed: run `uv sync` (uv run setup does it for you)")
 
 __all__ = ["TransportError", "TransportExecError"]
 
@@ -46,9 +26,6 @@ __all__ = ["TransportError", "TransportExecError"]
 # checked against a real badge, so any Raspberry Pi device (VID 2e8a) also counts.
 BADGE_VID, BADGE_PID = 0x2E8A, 0x1101
 
-
-def settings() -> dict:
-    return tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["badgeware"]
 
 
 def find_port() -> str | None:

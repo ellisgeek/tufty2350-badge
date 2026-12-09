@@ -7,7 +7,7 @@ sync plan that gets its order wrong fails here too.
 
 from collections.abc import Callable, Iterable
 
-from badgesync import Listing, digest
+from tools.badgesync import Listing, digest
 
 
 class MemoryTree:
