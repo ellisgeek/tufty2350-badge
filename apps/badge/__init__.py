@@ -25,7 +25,8 @@ screen.antialias = screen.X2
 #   A / C tap       previous / next face: front (photo and name), back
 #                   (socials), then whatever else the look has (QR code,
 #                   live readings)
-#   B hold          the look's own action (tunnel: rainbow text)
+#   B hold          the look's own action, if it has one (glass looks:
+#                   next palette; tunnel: next hue, then rainbow text)
 #   UP / DOWN tap   previous / next photo, for identities with several
 #   UP / DOWN hold  previous / next look
 #   UP + DOWN hold  photo slideshow on / off: a new photo every

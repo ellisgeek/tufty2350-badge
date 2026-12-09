@@ -211,7 +211,7 @@ class Look:
 
     @property
     def faces(self) -> "tuple[str, ...]":
-        """The card's faces in the order B steps through them: draw_<face>."""
+        """The card's faces in the order A / C step through them: draw_<face>."""
         return ("front", "back", "qr", "info") if self.qr else ("front", "back", "info")
 
     # -- hooks every look fills in ------------------------------------------
