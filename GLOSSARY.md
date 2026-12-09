@@ -104,9 +104,50 @@ _Avoid_: combo, shortcut
 A brief message at the bottom of the screen confirming a change, such as "slideshow every 5 min".
 _Avoid_: toast, popup, alert
 
+## Tools
+
+**Firmware**:
+The MicroPython build Pimoroni releases for the badge, written to it through its bootloader; the repo pins one release.
+_Avoid_: OS, system software
+
+**Flash**:
+Writing firmware to the badge.
+_Avoid_: deploy, install, upload (for firmware)
+
+**/system**:
+The folder on the badge holding the menu, the stock apps and ours, and their files.
+_Avoid_: the drive, the badge's files
+
+**Build**:
+The repo's copy of what /system should hold: Pimoroni's stock files with our apps and overlays added.
+_Avoid_: system/ (in prose), staging, image
+
+**Deploy**:
+Making the badge's /system match the build.
+_Avoid_: sync, upload, push, flash
+
+**Pull**:
+Bringing changes made in the badge's /system back into the build, and through it into our apps.
+_Avoid_: download, sync back
+
+**Clean**:
+Removing junk from the badge's /system.
+_Avoid_: tidy, purge
+
+**Junk**:
+Files a computer's operating system leaves on the badge's /system while the badge is a USB drive.
+_Avoid_: cruft, OS files
+
+**Sync plan**:
+The copies and deletions a deploy, pull or clean would make.
+_Avoid_: diff, changeset, delta
+
 ## Relationships
 
 - The **Badge app** shows one **Identity** in one **Look** at a time; the two are chosen independently.
 - An **Identity** has one or more **Photos**, any number of **Details** and **Socials**, and at most one **QR link**.
 - A **Look** draws one **Card** with several **Faces**; a **Glass look** also has **Palettes**.
 - The **Selection** records the chosen **Identity**, **Look**, each identity's **Photo**, and the **Slideshow** setting.
+- The **Build** is put together from **Stock apps**, **Our apps** and **Overlays**.
+- A **Deploy**, **Pull** or **Clean** works out a **Sync plan** between the **Build** and the badge's **/system**, then carries it out.
+- **Flash** changes the **Firmware**; a **Deploy** changes **/system**. Neither touches the other.
