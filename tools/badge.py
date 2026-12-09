@@ -43,9 +43,9 @@ Env: BADGE_PORT (default: the first USB serial device that looks like a badge)
 import sys
 
 from tools import ROOT, SYSTEM, badgelink
-from tools.assemble import assemble
 from tools.badgelink import Badge, TransportError
-from tools.badgesync import BadgeTree, BuildTree, ConflictError, SyncError, SyncPlan, Tree, apply, clean_plan, plan
+from tools.badgesync import BadgeTree, ConflictError, SyncError, SyncPlan, Tree, apply, clean_plan, plan
+from tools.build import fresh_build
 
 ON_BADGE = ROOT / "tools" / "on-badge"
 
@@ -89,8 +89,7 @@ def carry_out(p: SyncPlan, source: Tree, target: Tree, *, dry_run: bool, force: 
 
 def cmd_deploy(args: list[str]) -> None:
     opts = options(args, {"--delete", "--dry-run"})
-    assemble(quiet=True)
-    build = BuildTree(SYSTEM, ROOT)
+    build = fresh_build()
     with BadgeTree.open() as badge:
         print("==> comparing the build with the badge's /system")
         p = plan(build, badge, delete_extra="--delete" in opts, remove_junk=True)
@@ -100,8 +99,7 @@ def cmd_deploy(args: list[str]) -> None:
 
 def cmd_pull(args: list[str]) -> None:
     opts = options(args, {"--delete", "--force", "--dry-run"})
-    assemble(quiet=True)
-    build = BuildTree(SYSTEM, ROOT)
+    build = fresh_build()
     with BadgeTree.open() as badge:
         print("==> comparing the badge's /system with the build")
         p = plan(badge, build, delete_extra="--delete" in opts)
@@ -123,17 +121,10 @@ def cmd_run(args: list[str]) -> None:
         args = args[1:]
     if not args:
         sys.exit("usage: badge run [--debug] <app name | path inside apps/<name>/ or system/apps/<name>/>")
-    assemble(quiet=True)
-    # Accept an app name, or any path inside apps/<name>/ or system/apps/<name>/
-    # (handy from VS Code).
-    target = args[0].replace("\\", "/")
-    root = ROOT.as_posix() + "/"
-    if target.startswith(root):
-        target = target[len(root):]
-    target = target.removeprefix("system/")
-    app = target.split("/")[1] if target.startswith("apps/") else target
-    if not app or not (SYSTEM / "apps" / app).is_dir():
-        sys.exit(f"no such app: system/apps/{app}")
+    # An app name, or any path inside apps/<name>/ or system/apps/<name>/ (handy from VS Code).
+    app = fresh_build().app_for(args[0])
+    if not app:
+        sys.exit(f"no such app: {args[0]}")
 
     setup = f"""
 import os, sys

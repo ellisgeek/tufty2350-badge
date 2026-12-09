@@ -7,7 +7,7 @@
 
 The simulator is a static site with MicroPython compiled to WebAssembly; it
 lazy-loads the badge's files over HTTP. This server hands it system/ (built by
-tools/assemble from the stock firmware and apps/) in place of the copy it
+tools/build.py from the stock firmware and apps/) in place of the copy it
 ships, so it runs your apps, not the demo ones. Saving any file in apps/
 reloads the page and re-runs what was showing; adding or removing one
 rebuilds system/ first.
@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import queue
 import subprocess
 import sys
@@ -39,8 +38,8 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from tools import ROOT, SYSTEM
-from tools.assemble import assemble
+from tools import ROOT
+from tools.build import assemble, fresh_build
 
 SIM_DIR = ROOT / ".sim"
 SIM_REPO = "https://github.com/pimoroni/badgeware-web-simulator"
@@ -98,28 +97,6 @@ def describe(url: str) -> str:
     return Path(query).stem if query.startswith(LAUNCH_DIR) else "badge OS (menu)"
 
 
-def system_files() -> list[Path]:
-    """Every file in system/, following the links into apps/ (rglob doesn't),
-    leaving out hidden ones."""
-    files = []
-    for folder, dirs, names in os.walk(SYSTEM, followlinks=True):
-        dirs[:] = [d for d in dirs if not d.startswith(".")]
-        files.extend(Path(folder, n) for n in names if not n.startswith("."))
-    return files
-
-
-def app_for(path: str) -> str | None:
-    """The app a path belongs to (apps/<app>/... or system/apps/<app>/...), or
-    None for the OS."""
-    p = Path(path)
-    parts = Path(os.path.abspath(p)).relative_to(ROOT).parts if p.is_absolute() else p.parts
-    if parts[:1] == ("system",):
-        parts = parts[1:]
-    if len(parts) >= 2 and parts[0] == "apps" and (SYSTEM / "apps" / parts[1]).is_dir():
-        return parts[1]
-    return None
-
-
 def page_url(app: str | None) -> str:
     return f"/?file={urllib.parse.quote(LAUNCH_DIR + app + '.py')}" if app else "/"
 
@@ -127,6 +104,8 @@ def page_url(app: str | None) -> str:
 class State:
     def __init__(self) -> None:
         self.url = page_url(None)
+        self.build = fresh_build()
+        self.files = self.build.files()  # kept current by watch()
         self.listeners: list[queue.Queue[str]] = []
         self.lock = threading.Lock()
 
@@ -141,24 +120,31 @@ class State:
 
 
 def watch(state: State) -> None:
-    """Poll system/ and reload the simulator when anything in it changes,
-    rebuilding it first if a file was added to or removed from apps/."""
-    def snapshot():
-        return {p: p.stat().st_mtime_ns for p in system_files()}
+    """Poll the build and reload the simulator when anything in it changes,
+    rebuilding it first if a file was added to or removed from apps/. Keeps
+    state.files, the build's file list, current for the server."""
+    def snapshot() -> dict[str, int]:
+        assemble(quiet=True)
+        files = state.build.files()
+        stamps = {rel: path.stat().st_mtime_ns for rel, path in files.items()}
+        state.files = files
+        return stamps
     before = snapshot()
     while True:
         time.sleep(0.4)
         try:
-            assemble(quiet=True)
             now = snapshot()
         except FileNotFoundError:  # a file vanished mid-walk (editor save dance)
             continue
         if now != before:
             changed = sorted((now.keys() ^ before.keys()) |
-                             {p for p in now.keys() & before.keys() if now[p] != before[p]})
+                             {rel for rel in now.keys() & before.keys() if now[rel] != before[rel]})
             time.sleep(0.15)  # let a multi-file save settle
-            before = snapshot()
-            names = ", ".join(str(p.relative_to(ROOT)) for p in changed[:3])
+            try:
+                before = snapshot()
+            except FileNotFoundError:
+                before = now
+            names = ", ".join(changed[:3])
             state.broadcast(why=f" (changed: {names})" if names else "")
 
 
@@ -223,8 +209,8 @@ def make_handler(site: Path, state: State):
             if path == "/simulator/filesystem.json":
                 return self.send_bytes(json.dumps({"files": manifest()}).encode(), "application/json")
             if path.startswith("/simulator/filesystem" + LAUNCH_DIR):
-                app = Path(path).stem
-                if not (SYSTEM / "apps" / app).is_dir():
+                app = state.build.app_for(Path(path).stem)
+                if app is None:
                     return self.send_error(HTTPStatus.NOT_FOUND)
                 code = f'import sys\nsys.path.insert(0, "/")\nlaunch("/system/apps/{app}")\n'
                 return self.send_bytes(code.encode(), "text/x-python")
@@ -233,11 +219,11 @@ def make_handler(site: Path, state: State):
             return super().do_GET()
 
         def serve_system(self, rel: str):
-            # normpath, not resolve: our files are symlinks out of system/ into apps/
-            target = Path(os.path.normpath(SYSTEM / rel))
-            if not target.is_relative_to(SYSTEM) or not target.is_file():
+            target = state.files.get(rel)
+            try:
+                return self.send_bytes(target.read_bytes(), self.guess_type(str(target)))
+            except (AttributeError, OSError):  # not in the build, or gone since the last look
                 return self.send_error(HTTPStatus.NOT_FOUND)
-            return self.send_bytes(target.read_bytes(), self.guess_type(str(target)))
 
         def events(self):
             q: queue.Queue[str] = queue.Queue()
@@ -268,8 +254,11 @@ def make_handler(site: Path, state: State):
             rel = p.relative_to(sim_fs)
             if p.is_file() and rel.parts[0] != "system" and not p.name.startswith("."):
                 files[f"/{rel.as_posix()}"] = p.stat().st_size
-        for p in sorted(system_files()):
-            files[f"/system/{p.relative_to(SYSTEM).as_posix()}"] = p.stat().st_size
+        for rel, path in state.files.items():
+            try:
+                files[f"/system/{rel}"] = path.stat().st_size
+            except OSError:
+                pass
         return files
 
     return Handler
@@ -292,8 +281,7 @@ def serve(port: int) -> None:
 
 
 def select(target: str, port: int) -> None:
-    assemble(quiet=True)
-    app = app_for(target)
+    app = fresh_build().app_for(target)
     query = urllib.parse.urlencode({"app": app or ""})
     for _ in range(40):  # the server may still be starting
         try:

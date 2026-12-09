@@ -1,11 +1,12 @@
-"""The build tree: a folder whose apps are links into the repo, as tools/assemble
+"""The build: a folder whose apps are links into the repo, as tools/assemble
 makes it. Checked in a throwaway git repo."""
 
 import os
 import subprocess
 
 import pytest
-from tools.badgesync import BuildTree, digest
+from tools.badgesync import digest
+from tools.build import Build, belongs
 
 
 def git(repo, *args):
@@ -30,8 +31,8 @@ def repo(tmp_path):
     return tmp_path
 
 
-def tree(repo) -> BuildTree:
-    return BuildTree(repo / "build", repo)
+def tree(repo) -> Build:
+    return Build(repo / "build", repo)
 
 
 def test_lists_files_through_links(repo):
@@ -67,3 +68,39 @@ def test_protects_files_git_cannot_give_back(repo):
 
 def test_committed_files_are_not_protected(repo):
     assert tree(repo).protected(["apps/badge/__init__.py"]) == set()
+
+
+# ── what is in it ──
+
+def test_files_maps_badge_paths_through_the_links(repo):
+    (repo / "apps" / "badge" / ".hidden.py").write_text("x\n")
+    (repo / "apps" / "badge" / "__pycache__").mkdir()
+    (repo / "apps" / "badge" / "__pycache__" / "x.pyc").write_bytes(b"x")
+    (repo / "apps" / "badge" / ".DS_Store").write_bytes(b"x")
+    files = tree(repo).files()
+    assert set(files) == {"main.py", "apps/badge/__init__.py", "apps/badge/identities.py"}
+    assert files["apps/badge/__init__.py"].read_text() == "committed\n"
+
+
+@pytest.mark.parametrize("name", [".git", ".DS_Store", "__pycache__", "._x.py", "Thumbs.db"])
+def test_belongs_leaves_out_hidden_and_junk(name):
+    assert not belongs(name)
+
+
+@pytest.mark.parametrize("target", [
+    "badge", "apps/badge", "apps/badge/__init__.py", "build/apps/badge/x.py",
+    "apps\\badge\\__init__.py", "apps/badge/",
+])
+def test_app_for_names_and_paths(repo, target):
+    assert tree(repo).app_for(target) == "badge"
+
+
+def test_app_for_absolute_paths(repo):
+    t = tree(repo)
+    assert t.app_for(str(repo / "apps" / "badge" / "__init__.py")) == "badge"
+    assert t.app_for(str(repo / "build" / "apps" / "badge")) == "badge"
+
+
+@pytest.mark.parametrize("target", ["", "main.py", "apps", "nope", "apps/nope/x.py", "upstream/x.py"])
+def test_app_for_anything_else_is_the_os(repo, target):
+    assert tree(repo).app_for(target) is None

@@ -154,4 +154,5 @@ _Avoid_: clash, dirty file
 - The **Selection** records the chosen **Identity**, **Look**, each identity's **Photo**, and the **Slideshow** setting.
 - The **Build** is put together from **Stock apps**, **Our apps** and **Overlays**.
 - A **Deploy**, **Pull** or **Clean** works out a **Sync plan** between the **Build** and the badge's **/system**, then carries it out.
+- Both simulators run the **Build**: the same files a **Deploy** puts on the badge.
 - **Flash** changes the **Firmware**; a **Deploy** changes **/system**. Neither touches the other.

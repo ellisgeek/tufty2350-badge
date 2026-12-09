@@ -40,12 +40,14 @@ import urllib.request
 from pathlib import Path
 
 from tools import ROOT, sim
+from tools.build import fresh_build
 
 AGENT_DIR = ROOT / ".sim" / "agent"
 STATE_DIR = AGENT_DIR / "state"
 PID_FILE = AGENT_DIR / "runner.pid"
 CURSOR_FILE = AGENT_DIR / "log.cursor"
 RUNNER_LOG = AGENT_DIR / "runner.log"
+FILES_FILE = AGENT_DIR / "files.json"  # the build, for the runner
 SCREENSHOT = AGENT_DIR / "screen.png"
 RUNNER = ROOT / "tools" / "simulator" / "agent-runner.mjs"
 BUTTONS = ("a", "b", "c", "up", "down", "home")
@@ -106,19 +108,20 @@ def start(target: str, fresh: bool, slowdown: float, port: int) -> None:
     if not node:
         sys.exit("agent-sim: needs Node.js 18.3 or later on PATH")
     site = sim.ensure_simulator()
-    app = sim.app_for(target) if target else None
+    build = fresh_build()
+    app = build.app_for(target) if target else None
     if target and not app:
-        sys.exit(f"agent-sim: {target} isn't under apps/<app>/")
-    sim.assemble(quiet=True)
+        sys.exit(f"agent-sim: {target} isn't an app (apps/<app>/)")
 
     stop(quiet=True)
     if fresh:
         shutil.rmtree(STATE_DIR, ignore_errors=True)
     AGENT_DIR.mkdir(parents=True, exist_ok=True)
     CURSOR_FILE.write_text("0")
+    FILES_FILE.write_text(json.dumps({rel: str(path) for rel, path in build.files().items()}))
     with RUNNER_LOG.open("w") as out:
         proc = subprocess.Popen(
-            [node, str(RUNNER), "--sim", str(site / "simulator"), "--system", str(ROOT / "system"),
+            [node, str(RUNNER), "--sim", str(site / "simulator"), "--files", str(FILES_FILE),
              "--state", str(STATE_DIR), "--app", app or "", "--port", str(port),
              "--slowdown", str(slowdown)],
             stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True,

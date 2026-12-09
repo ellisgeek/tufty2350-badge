@@ -6,7 +6,7 @@ badge, a pull from the badge to the build. apply() carries a plan out. The
 junk and ignore rules live here, so all three commands share them.
 
     with BadgeTree.open() as badge:
-        p = plan(BuildTree(SYSTEM, ROOT), badge, remove_junk=True)
+        p = plan(build, badge, remove_junk=True)   # build: tools.build.Build
         apply(p, build, badge, progress=...)
 
 See docs/adr/0006-badge-sync-plans-between-two-trees.md. Not a command:
@@ -15,9 +15,6 @@ tools/badge uses it.
 
 import fnmatch
 import hashlib
-import os
-import shutil
-import subprocess
 import zlib
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
@@ -33,7 +30,7 @@ JUNK = (".DS_Store", "._*", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".
         "$RECYCLE.BIN", ".Trash-*")
 # Never copied, compared or deleted. .fseventsd/no_log and .metadata_never_index
 # stay on the badge: they stop macOS writing far bigger junk in disk mode.
-# .assembled is tools/assemble's stamp, and only means something in the build.
+# .assembled is the build's stamp (tools/build.py), and only means something in the build.
 IGNORED_ANYWHERE = ("__pycache__",)
 IGNORED_AT_ROOT = (".fseventsd", ".metadata_never_index", ".badge_probe", ".assembled")
 
@@ -212,74 +209,6 @@ def apply(p: SyncPlan, source: Tree, target: Tree, *, force: bool = False,
         except Exception as e:
             raise SyncError(done, [f"{a} {r}" for a, r in steps[n - 1:]], e) from e
         done.append(f"{action} {rel}")
-
-
-# ── the build ────────────────────────────────────────────────────────────────
-
-class BuildTree:
-    """The build (system/): stock files, with links into our apps. Writes go
-    through the links, so a pulled change lands in apps/. Protects files git
-    couldn't give back: uncommitted, untracked or ignored (personal) files."""
-
-    algorithms = ("sha256", "crc32")
-
-    def __init__(self, root: Path, repo: Path):
-        self.root, self.repo = root, repo
-
-    def listing(self, algorithm: str) -> Listing:
-        files, dirs = {}, set()
-        for folder, subdirs, names in os.walk(self.root, followlinks=True):
-            base = Path(folder).relative_to(self.root).as_posix()
-            prefix = "" if base == "." else base + "/"
-            dirs.update(prefix + d for d in subdirs)
-            for name in names:
-                files[prefix + name] = digest((Path(folder) / name).read_bytes(), algorithm)
-        return Listing(files, dirs)
-
-    def real(self, rel: str) -> Path:
-        """Where a path really lives, through the links, even if it doesn't
-        exist yet."""
-        path = self.root / rel
-        existing = path
-        while not existing.exists() and existing != self.root:
-            existing = existing.parent
-        return existing.resolve() / path.relative_to(existing)
-
-    def read(self, rel: str) -> bytes:
-        return (self.root / rel).read_bytes()
-
-    def write(self, rel: str, data: bytes) -> None:
-        self.real(rel).write_bytes(data)
-
-    def remove(self, rel: str) -> None:
-        real = self.real(rel)
-        if real.is_dir():
-            shutil.rmtree(real)
-        else:
-            real.unlink()
-
-    def mkdir(self, rel: str) -> None:
-        self.real(rel).mkdir()
-
-    def protected(self, rels: Iterable[str]) -> set[str]:
-        # -z: paths unquoted and NUL-separated, so spaces and odd characters survive.
-        out = subprocess.run(["git", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all",
-                              "--ignored=matching"], cwd=self.repo, capture_output=True, text=True).stdout
-        dirty = [entry[3:] for entry in out.split("\0") if entry]
-        build = self.root.resolve()
-        found = set()
-        for rel in rels:
-            real = self.real(rel)
-            if not real.exists() or real.is_relative_to(build):
-                continue   # nothing to lose yet, or a stock file the next assemble rebuilds
-            try:
-                in_repo = real.relative_to(self.repo.resolve()).as_posix()
-            except ValueError:
-                continue
-            if any(in_repo == d or (d.endswith("/") and in_repo.startswith(d)) or d.startswith(in_repo + "/")
-                   for d in dirty):
-                found.add(rel)
-        return found
 
 
 # ── the badge ────────────────────────────────────────────────────────────────

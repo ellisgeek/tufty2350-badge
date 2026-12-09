@@ -5,7 +5,7 @@
 
    It loads the same Emscripten build of MicroPython the web simulator runs
    (Asyncify flavour, which Node supports without flags), copies the firmware's
-   Python files and this repo's system/ into its in-memory filesystem, runs one
+   Python files and the build's files into its in-memory filesystem, runs one
    app (or the menu), and serves a small control API on 127.0.0.1:
 
      GET  /status                    JSON: app, frames, size, caselights, crashed
@@ -35,7 +35,7 @@ import { parseArgs } from 'node:util';
 const { values: opt } = parseArgs({
   options: {
     sim:    { type: 'string' },   // .sim/web-simulator/simulator
-    system: { type: 'string' },   // the repo's system/
+    files:  { type: 'string' },   // JSON: the build, path under /system -> file on disk
     state:  { type: 'string' },   // folder mirrored to /state
     app:    { type: 'string', default: '' },   // app folder name; '' runs main.py (the menu)
     port:   { type: 'string', default: '8351' },
@@ -95,13 +95,12 @@ const mp = await loadMicroPython({
   stderr: log,
 });
 
-/* -- Filesystem: firmware files, then system/, then saved /state --------- */
+/* -- Filesystem: firmware files, then the build, then saved /state ------- */
 const mkdir = (p) => { try { mp.FS.mkdir(p); } catch { /* exists */ } };
 const copyIn = (src, dst) => {
   for (const e of fs.readdirSync(src, { withFileTypes: true })) {
     if (e.name.startsWith('.')) continue;
     const s = path.join(src, e.name), d = `${dst}/${e.name}`;
-    // statSync follows symlinks: system/ links our apps in from apps/
     if (fs.statSync(s).isDirectory()) { mkdir(d); copyIn(s, d); }
     else mp.FS.writeFile(d, fs.readFileSync(s));
   }
@@ -114,7 +113,11 @@ for (const e of fs.readdirSync(firmware, { withFileTypes: true })) {
   else mp.FS.writeFile('/' + e.name, fs.readFileSync(s));
 }
 mkdir('/system');
-copyIn(opt.system, '/system');
+for (const [rel, file] of Object.entries(JSON.parse(fs.readFileSync(opt.files, 'utf8')))) {
+  let dir = '/system';
+  for (const part of rel.split('/').slice(0, -1)) mkdir(dir += '/' + part);
+  mp.FS.writeFile(`/system/${rel}`, fs.readFileSync(file));
+}
 fs.mkdirSync(opt.state, { recursive: true });
 mkdir('/state');
 copyIn(opt.state, '/state');

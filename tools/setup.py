@@ -117,7 +117,7 @@ def setup_machine() -> None:
               "To make it yours, copy that file to apps/badge/identities.py (gitignored) and edit it.")
 
     step("building system/ (what goes on the badge)")
-    if tool("assemble"):
+    if tool("build"):
         sys.exit("setup: assemble failed")
 
 
