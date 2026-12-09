@@ -155,12 +155,15 @@ class Nfo(Look):
         screen.pen = self.header_brush
         screen.text(label, x, y)
 
-    def field(self, label, value, x, y, width):
+    def field(self, label, value, x, y, width, next_y=None):
         """LABEL ...... value, with dot leaders filling the gap. A value too
-        long for the row is cut short with '..'. The value stops short of
-        the row's end, leaving room for the cursor after it."""
+        long for the row is cut short with '..'. Like rule(), the value runs
+        to the row's end and the cursor then moves to the start of the next
+        line, at next_y; with no next line (None) the value stops short to
+        leave room for the cursor after it."""
         screen.font = FIELD_FONT
-        width -= CURSOR_W + 1
+        if next_y is None:
+            width -= CURSOR_W + 1
         label_w = screen.measure_text(label + " ")[0]
         room = width - label_w - 4
         if screen.measure_text(value)[0] > room:
@@ -172,7 +175,22 @@ class Nfo(Look):
         dots = "." * max(2, int((width - label_w - value_w - 3) / dot_w))
         self.type(label, x, y, LIGHT_CYAN)
         self.type(dots, x + label_w, y, DARK_GREY, burst=4)
+        done = self.budget >= len(value)
         self.type(value, x + width - value_w, y, WHITE)
+        if done and next_y is not None and self.caret:
+            self.caret = (x, next_y, self.caret[2])
+
+    def rule(self, x, y, width, next_y=None):
+        """A dashed line across the row. Like a terminal, the cursor then
+        waits at the start of the next line, at next_y; with no room for one
+        (next_y None) the line stops short to leave room for it alongside."""
+        screen.font = FIELD_FONT
+        dash_w = screen.measure_text("-")[0] or 4
+        if next_y is None:
+            width -= CURSOR_W + 1
+        self.type("-" * int(width / dash_w), x, y, BLUE, cost=3)
+        if next_y is not None and self.caret:
+            self.caret = (x, next_y, self.caret[2])
 
     # -- faces --------------------------------------------------------------
 
@@ -206,12 +224,14 @@ class Nfo(Look):
             return
 
         for label, value in details:
-            self.field(label.upper(), value, x, y, width)
+            below = y + ROW_H if y + ROW_H + row_ink <= limit else None
+            self.field(label.upper(), value, x, y, width, below)
             y += ROW_H
         screen.font = FIELD_FONT
         hints = ("  Press A / C to turn pages.", "  Hold UP / DOWN: new look.")
         if y + 1 + row_ink <= limit:
-            self.type("-" * 36, x, y + 1, BLUE, cost=3)
+            room = y + 10 + row_ink <= limit     # for a line under the rule
+            self.rule(x, y + 1, width, y + 10 if room else None)
             y += 10
             for hint in hints:
                 if y + row_ink > limit:
@@ -235,11 +255,12 @@ class Nfo(Look):
             # still typing the first screenful
             for index in range(fits):
                 label, value = details[index % len(details)]
-                self.field(label.upper(), value, x, top + index * ROW_H, width)
-            screen.clip = clip
+                y = top + index * ROW_H
+                self.field(label.upper(), value, x, y, width, y + ROW_H)
             if self.budget > 0:
                 self.typed_at = badge.ticks    # the screenful is out
-            self.draw_cursor()
+            self.draw_cursor()     # inside the window: under the last row it hides
+            screen.clip = clip
             return
 
         # a pause after each row is typed, then a slide up, then the next row
@@ -258,15 +279,17 @@ class Nfo(Look):
         y = top - offset
         for index in range(settled):
             label, value = details[(first + index) % len(details)]
-            self.field(label.upper(), value, x, y + index * ROW_H, width)
+            row_y = y + index * ROW_H
+            self.field(label.upper(), value, x, row_y, width, row_y + ROW_H)
         if settled < fits:
             self.budget = (phase - SLIDE_MS) // TYPE_MS
             self.caret = None
             label, value = details[(first + settled) % len(details)]
-            self.field(label.upper(), value, x, y + settled * ROW_H, width)
-        screen.clip = clip
+            row_y = y + settled * ROW_H
+            self.field(label.upper(), value, x, row_y, width, row_y + ROW_H)
         if not sliding:
-            self.draw_cursor()
+            self.draw_cursor()     # inside the window: under the last row it hides
+        screen.clip = clip
 
     def draw_info(self):
         self.start_side("info")
@@ -275,10 +298,9 @@ class Nfo(Look):
         width = CARD_W - 14
         y = CARD_Y + 12
         for label, value in readings():
-            self.field(label.upper(), value, x, y, width)
+            self.field(label.upper(), value, x, y, width, y + 12)
             y += 12
-        screen.font = FIELD_FONT
-        self.type("-" * 36, x, y + 4, BLUE, cost=3)
+        self.rule(x, y + 4, width, y + 16)
         self.type(">", x, y + 16, LIGHT_MAGENTA)
         self.draw_cursor()
 
@@ -289,9 +311,8 @@ class Nfo(Look):
         width = CARD_W - 14
         y = CARD_Y + 12
         for key, handle in self.identity.socials.items():
-            self.field(key.upper(), handle, x, y, width)
+            self.field(key.upper(), handle, x, y, width, y + 12)
             y += 12
-        screen.font = FIELD_FONT
-        self.type("-" * 36, x, y + 4, BLUE, cost=3)
+        self.rule(x, y + 4, width, y + 16)
         self.type(">", x, y + 16, LIGHT_MAGENTA)
         self.draw_cursor()
